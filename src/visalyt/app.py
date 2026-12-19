@@ -7,12 +7,12 @@ from time import monotonic
 
 import av
 from PySide6.QtCore import (QCoreApplication, QLocale, QLockFile, QObject, QRunnable, QSettings, QSize, QStandardPaths,
-                            Qt, QThreadPool, QTimer, QTranslator, Signal, Slot)
-from PySide6.QtGui import QFont, QIcon, QKeySequence, QShortcut
+                            QPropertyAnimation, Qt, QThreadPool, QTimer, QTranslator, Signal, Slot)
+from PySide6.QtGui import QFont, QFontDatabase, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QDialogButtonBox,
-    QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog,
-    QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+    QFileDialog, QFormLayout, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QInputDialog,
+    QLabel, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QScrollArea, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -22,12 +22,14 @@ from .analysis import calculate_motion, measure_sharpness, supported_methods
 from .compare_ui import ComparePage, blend, open_pair, pixel_difference
 from .diagnostics import fault_log
 from .domain import Asset, LENGTH_UNITS, Measurement, calibrate, frame_calibrations, measure, physical_measurement
+from .help_page import HelpPage
 from .library_pages import Dashboard, History, utc_label
 from .media import Cancelled, MediaReader, Preview, SourceContentChanged, local_source, source_state
 from .motion_ui import MotionDialog, MotionPanel
 from .preview_cache import PreviewCache
 from .report_workflow import ReportWorkflow
 from .storage import Store, results_bytes
+from .task_feedback import TaskProgress, TaskSounds
 from .theme import ASSETS, COLORS, apply, glyph
 from .viewport import Canvas, TOOLS, TimelineSlider, annotated_frame
 
@@ -119,6 +121,14 @@ class Window(QMainWindow):
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.present_frame)
         self.icons = []
+        self.animate_feedback = settings.value("feedback/animations", True, type=bool)
+        self.task_sounds = settings.value("feedback/sounds", False, type=bool)
+        self.task_outcome = None
+        self.active_task_icon = None
+        self.sound_player = TaskSounds(self)
+        self.start_cue = QTimer(self)
+        self.start_cue.setSingleShot(True)
+        self.start_cue.timeout.connect(lambda: self.play_task_cue("started"))
         self.theme = settings.value("theme", "system")
         if self.theme not in {"system", *COLORS}:
             self.theme = "system"
@@ -130,6 +140,8 @@ class Window(QMainWindow):
         self.reports = ReportWorkflow(self)
         self.dashboard = Dashboard()
         self.history = History()
+        self.help = HelpPage()
+        self.help.open_requested.connect(self.show_page)
         self.history_offset = 0
         self.dashboard.new_project.connect(self.create_project)
         self.dashboard.open_project.connect(self.open_project_by_id)
@@ -146,6 +158,7 @@ class Window(QMainWindow):
             ("Ctrl+4", lambda: self.show_page("ai")),
             ("Ctrl+5", lambda: self.show_page("reports")), ("Ctrl+0", lambda: self.show_page("dashboard")),
             ("Ctrl+6", lambda: self.show_page("history")),
+            ("F1", lambda: self.show_page("help")),
         ):
             shortcut = QShortcut(QKeySequence(sequence), self)
             shortcut.activated.connect(action)
@@ -191,9 +204,9 @@ class Window(QMainWindow):
         bar.addWidget(self.network_status)
         self.theme_picker = self.theme_combo()
         bar.addWidget(self.theme_picker)
-        mark = QLabel()
-        mark.setPixmap(QIcon(str(ASSETS / "visalyt-icon.svg")).pixmap(QSize(27, 27)))
-        bar.addWidget(mark)
+        self.corner_mark = QLabel()
+        self.corner_mark.setPixmap(QIcon(str(ASSETS / "visalyt-icon.svg")).pixmap(QSize(27, 27)))
+        bar.addWidget(self.corner_mark)
         shell.addWidget(top)
 
         body = QWidget()
@@ -214,6 +227,7 @@ class Window(QMainWindow):
             ("reports", translate("Workspace", "Reports"), "report"),
             ("history", translate("Workspace", "History"), "history"),
             ("settings", translate("Workspace", "Settings"), "settings"),
+            ("help", translate("Workspace", "Help"), "help"),
         ):
             button = self.button(title, lambda checked=False, page=key: self.show_page(page), icon=icon, role="nav")
             button.setCheckable(True)
@@ -241,6 +255,7 @@ class Window(QMainWindow):
             "reports": self.reports.page,
             "history": self.history,
             "settings": self.build_settings(),
+            "help": self.help,
         }
         for item in self.page_map.values():
             self.pages.addWidget(item)
@@ -249,10 +264,21 @@ class Window(QMainWindow):
         footer.setFixedHeight(33)
         status = row(footer)
         status.setContentsMargins(16, 0, 16, 0)
+        self.outcome_icon = QLabel()
+        self.outcome_icon.setFixedSize(18, 18)
+        self.outcome_icon.hide()
+        status.addWidget(self.outcome_icon)
+        self.outcome_opacity = QGraphicsOpacityEffect(self.outcome_icon)
+        self.outcome_opacity.setOpacity(1.0)
+        self.outcome_icon.setGraphicsEffect(self.outcome_opacity)
+        self.outcome_transition = QPropertyAnimation(self.outcome_opacity, b"opacity", self)
+        self.outcome_transition.setDuration(190)
         self.status = label(translate("Workspace", "Ready · Original media is preserved"), "caption")
         self.status.setSizePolicy(self.status.sizePolicy().Policy.Ignored, self.status.sizePolicy().Policy.Preferred)
         status.addWidget(self.status, 1)
-        self.progress = QProgressBar()
+        self.progress = TaskProgress()
+        self.progress.set_animated(self.animate_feedback)
+        self.progress.setAccessibleName(translate("Workspace", "Current task progress"))
         self.progress.setFixedSize(116, 15)
         self.progress.hide()
         status.addWidget(self.progress)
@@ -433,6 +459,7 @@ class Window(QMainWindow):
         for button, icon in self.icons:
             color = self.colors["inverse" if button.property("role") == "primary" else "muted"]
             button.setIcon(glyph(icon, color))
+        self.update_outcome_icon()
         self.update_play_icon()
 
     def resizeEvent(self, event):
@@ -443,8 +470,12 @@ class Window(QMainWindow):
         self.sidebar.setFixedWidth(60 if compact else 205)
         for button, title in self.nav_buttons.values():
             button.setText("" if compact else title.replace("&", "&&"))
-        for widget in (self.nav_title, self.local, self.version):
+        for widget in (self.nav_title, self.local, self.version, self.corner_mark):
             widget.setVisible(not compact)
+        if hasattr(self, "import_button"):
+            narrow_workspace = self.width() < 960
+            self.import_button.setText("" if narrow_workspace else self.import_button.accessibleName())
+            self.export_button.setText("" if narrow_workspace else self.export_button.accessibleName())
 
     def show_page(self, name):
         if name != "workspace":
@@ -780,7 +811,7 @@ class Window(QMainWindow):
             self.ai.refresh_source()
             self.message(translate("Workspace", "Source verified · ") + candidate.path.name)
 
-        self.run_task(read_source, loaded, translate("Workspace", "Verifying local media…"),
+        self.run_task(read_source, loaded, translate("Workspace", "Verifying local media…"), task_icon="media",
                       failed=(lambda error: self.recover_source(existing, path, error)) if existing else None)
 
     def recover_source(self, asset, attempted_path, error):
@@ -831,7 +862,7 @@ class Window(QMainWindow):
         self.update_view()
 
     def run_task(self, operation, completed, description=None, finalized=None, indeterminate=False,
-                 commit_on_result=False, failed=None):
+                 commit_on_result=False, failed=None, task_icon="motion"):
         if self.task is not None:
             return
         task = Task(operation)
@@ -840,23 +871,51 @@ class Window(QMainWindow):
         self.finalized = finalized
         self.failed = failed
         self.commit_on_result = commit_on_result
+        self.visible_task_feedback = bool(description)
+        self.outcome_transition.stop()
+        self.outcome_opacity.setOpacity(1.0)
+        self.task_outcome = None
+        self.active_task_icon = task_icon if description else None
+        self.cue_started_at = monotonic()
+        self.milestone_played = False
+        if description:
+            self.outcome_icon.setAccessibleName(description)
+            self.outcome_icon.setToolTip(description)
+            if self.task_sounds:
+                self.start_cue.start(350)
+        self.update_outcome_icon()
         task.signals.result.connect(self.finish_task)
-        task.signals.progress.connect(self.progress.setValue)
+        task.signals.progress.connect(self.report_task_progress)
         task.signals.progress.connect(self.dashboard.progress.setValue)
         self.dashboard.set_task(False, description or "", maximum=0 if indeterminate else 100)
         self.history.set_ready(False)
         if description:
             self.message(description)
-            self.progress.setRange(0, 0 if indeterminate else 100)
-            self.progress.setValue(0)
-            self.progress.show()
+            self.progress.start_task(undetermined=indeterminate)
+            if indeterminate and not self.animate_feedback:
+                self.dashboard.progress.hide()
             self.cancel.setEnabled(True)
             self.cancel.show()
         self.update_controls()
         self.pool.start(task)
 
+    def play_task_cue(self, cue):
+        if self.task_sounds:
+            self.sound_player.play(cue)
+
+    @Slot(int)
+    def report_task_progress(self, value):
+        self.progress.report(value)
+        if (self.active_task_icon is not None and self.task_sounds and not self.progress.undetermined
+                and not self.task.cancel.is_set()
+                and not self.milestone_played and 50 <= value < 100
+                and monotonic() - self.cue_started_at >= 2):
+            self.milestone_played = True
+            self.play_task_cue("progress")
+
     def cancel_task(self):
         if self.task is not None:
+            self.start_cue.stop()
             self.task.cancel.set()
             self.cancel.setEnabled(False)
             self.message(translate("Workspace", "Cancelling…"))
@@ -865,10 +924,14 @@ class Window(QMainWindow):
     def finish_task(self, result, error):
         cancelled = (isinstance(error, Cancelled)
                      or self.task.cancel.is_set() and (not self.commit_on_result or result is None))
+        feedback = self.visible_task_feedback
         self.task = None
+        self.start_cue.stop()
+        self.active_task_icon = None
+        self.update_outcome_icon()
         self.dashboard.set_task(True, "")
         self.history.set_ready(True)
-        self.progress.hide()
+        self.progress.end_task()
         self.cancel.hide()
         self.update_controls()
         if self.finalized is not None:
@@ -876,8 +939,12 @@ class Window(QMainWindow):
                 self.finalized(result, error, cancelled)
             except (sqlite3.Error, OSError, ValueError) as failure:
                 if not self.closing:
+                    if feedback:
+                        self.present_task_outcome("failed")
                     self.error(failure)
-                cancelled = True
+                else:
+                    self.close()
+                return
         if self.closing:
             self.close()
             return
@@ -886,16 +953,50 @@ class Window(QMainWindow):
             return
         if error is not None:
             self.pause()
+            if feedback:
+                self.present_task_outcome("failed")
             (self.failed or self.error)(error)
             return
         try:
             self.completed(result)
         except (sqlite3.Error, OSError, ValueError) as failure:
+            if feedback:
+                self.present_task_outcome("failed")
             self.error(failure)
+        else:
+            if feedback and self.task is None:
+                self.present_task_outcome("completed")
         if self.pages.currentWidget() is self.dashboard:
             self.refresh_dashboard()
         elif self.pages.currentWidget() is self.history:
             self.refresh_history()
+
+    def update_outcome_icon(self):
+        if self.task_outcome is None and self.active_task_icon is None:
+            self.outcome_icon.hide()
+            return
+        if self.task_outcome is None:
+            icon = glyph(self.active_task_icon, self.colors["accent"])
+        else:
+            completed = self.task_outcome == "completed"
+            icon = glyph("check" if completed else "warning", self.colors["accent" if completed else "warn"])
+        self.outcome_icon.setPixmap(icon.pixmap(QSize(18, 18)))
+        self.outcome_icon.show()
+
+    def present_task_outcome(self, outcome):
+        self.task_outcome = outcome
+        message = (translate("Workspace", "Task completed") if outcome == "completed"
+                   else translate("Workspace", "Task failed"))
+        self.outcome_icon.setAccessibleName(message)
+        self.outcome_icon.setToolTip(message)
+        self.update_outcome_icon()
+        self.outcome_transition.stop()
+        self.outcome_opacity.setOpacity(1.0)
+        if self.animate_feedback:
+            self.outcome_transition.setStartValue(0.35)
+            self.outcome_transition.setEndValue(1.0)
+            self.outcome_transition.start()
+        self.play_task_cue(outcome)
 
     def update_view(self):
         asset = self.asset
@@ -1313,7 +1414,8 @@ class Window(QMainWindow):
             self.show_measurements()
             self.message(translate("Workspace", "Frame quality result saved"))
 
-        self.run_task(lambda *_: measure_sharpness(preview.image), saved)
+        self.run_task(lambda *_: measure_sharpness(preview.image), saved,
+                      translate("Workspace", "Measuring frame sharpness…"), indeterminate=True)
 
     def export_frame(self):
         if not self.export_frame_button.isEnabled():
@@ -1350,6 +1452,7 @@ class Window(QMainWindow):
             event.ignore()
             return
         self.pool.waitForDone()
+        self.sound_player.stop()
         self.reports.flush()
         self.reader.close()
         self.settings.sync()
@@ -1609,7 +1712,7 @@ class Window(QMainWindow):
             self.message(translate("Workspace", "Comparison frames loaded"))
 
         self.run_task(lambda cancel, progress: open_pair(requests, cancel, progress), show,
-                      translate("Workspace", "Verifying comparison sources…"))
+                      translate("Workspace", "Verifying comparison sources…"), task_icon="compare")
 
     def derive_comparison(self, mode):
         if self.task is not None or len(self.compare.pair) != 2:
@@ -1628,15 +1731,42 @@ class Window(QMainWindow):
             return
         self.run_task(lambda *_: pixel_difference(left, right), lambda result: self.compare.show_derived(
             result[0], translate("Workspace", "Absolute pixel difference"),
-            translate("Workspace", "Mean channel difference: {:.2f} out of 255.").format(result[1])))
+            translate("Workspace", "Mean channel difference: {:.2f} out of 255.").format(result[1])),
+            translate("Workspace", "Comparing aligned frames…"), indeterminate=True, task_icon="compare")
 
     def build_settings(self):
-        page, layout = self.page_header(translate("Workspace", "Settings"), translate("Workspace", "Appearance and local project storage."))
+        page, layout = self.page_header(translate("Workspace", "Settings"),
+                                        translate("Workspace", "Appearance, task feedback, and local project storage."))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        settings_body = QWidget()
+        settings_layout = column(settings_body)
+        scroll.setWidget(settings_body)
         settings = card()
         content = column(settings, 15, 10)
         content.addWidget(label(translate("Workspace", "Appearance"), "section"))
         self.settings_theme = self.theme_combo()
         content.addWidget(self.settings_theme, alignment=Qt.AlignmentFlag.AlignLeft)
+        content.addWidget(divider())
+        content.addWidget(label(translate("Workspace", "Task feedback"), "section"))
+        animations = QCheckBox(translate("Workspace", "Animate task feedback"))
+        animations.setChecked(self.animate_feedback)
+        animations.toggled.connect(self.set_task_animations)
+        content.addWidget(animations)
+        sounds = QCheckBox(translate("Workspace", "Play task sounds"))
+        sounds.setChecked(self.task_sounds)
+        sounds.toggled.connect(self.set_task_sounds)
+        content.addWidget(sounds)
+        preview_sounds = QPushButton(translate("Workspace", "Preview sounds…"))
+        preview_menu = QMenu(preview_sounds)
+        for cue, title in (
+            ("started", translate("Workspace", "Task started")), ("progress", translate("Workspace", "Progress milestone")),
+            ("completed", translate("Workspace", "Task completed")), ("failed", translate("Workspace", "Task failed")),
+        ):
+            preview_menu.addAction(title).triggered.connect(
+                lambda checked=False, event=cue: self.sound_player.play(event))
+        preview_sounds.setMenu(preview_menu)
+        content.addWidget(preview_sounds, alignment=Qt.AlignmentFlag.AlignLeft)
         content.addWidget(divider())
         content.addWidget(label(translate("Workspace", "Project library"), "section"))
         path = wrap(str(self.store.path), "mono")
@@ -1645,17 +1775,35 @@ class Window(QMainWindow):
         content.addWidget(wrap(translate("Workspace", "The backup contains project data and measurements. Media files are linked separately.")))
         content.addWidget(self.button(translate("Workspace", "Back up library"), self.backup, icon="download"),
                           alignment=Qt.AlignmentFlag.AlignLeft)
-        content.addWidget(self.button(translate("Workspace", "Restore from backup"), self.restore_library),
+        content.addWidget(self.button(translate("Workspace", "Restore from backup"), self.restore_library, icon="restore"),
                           alignment=Qt.AlignmentFlag.AlignLeft)
         content.addWidget(divider())
         content.addWidget(label(translate("Workspace", "Preview cache"), "section"))
         content.addWidget(wrap(translate("Workspace", "Clearing cached thumbnails preserves source files, measurements and history. "
                                   "Thumbnails are recreated when you open a source.")))
-        content.addWidget(self.button(translate("Workspace", "Clear preview cache"), self.clear_preview_cache),
+        content.addWidget(self.button(translate("Workspace", "Clear preview cache"), self.clear_preview_cache, icon="trash"),
                           alignment=Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(settings)
-        layout.addStretch()
+        settings_layout.addWidget(settings)
+        settings_layout.addStretch()
+        layout.addWidget(scroll, 1)
         return page
+
+    def set_task_animations(self, enabled):
+        self.animate_feedback = enabled
+        self.settings.setValue("feedback/animations", enabled)
+        self.progress.set_animated(enabled)
+        if self.progress.active and self.progress.undetermined:
+            self.dashboard.progress.setVisible(enabled)
+        if not enabled:
+            self.outcome_transition.stop()
+            self.outcome_opacity.setOpacity(1.0)
+
+    def set_task_sounds(self, enabled):
+        self.task_sounds = enabled
+        self.settings.setValue("feedback/sounds", enabled)
+        if not enabled:
+            self.start_cue.stop()
+            self.sound_player.stop()
 
     def clear_preview_cache(self):
         def cleared(count):
@@ -1680,7 +1828,10 @@ def main() -> int:
     app.setOrganizationName("INformigados")
     app.setApplicationVersion(__version__)
     app.setStyle("Fusion")
-    app.setFont(QFont("Segoe UI", 10))
+    app.setFont(QFont("Segoe UI", 10) if sys.platform == "win32"
+                else QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont))
+    if sys.platform.startswith("linux"):
+        app.setDesktopFileName("io.github.informigados.VisalytLab")
     locale = QLocale("en_US")
     QLocale.setDefault(locale)
     translator = QTranslator(app)

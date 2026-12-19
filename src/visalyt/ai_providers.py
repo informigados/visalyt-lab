@@ -5,6 +5,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Event
@@ -34,27 +35,32 @@ class Provider(Protocol):
     async def analyze(self, request: AIRequest) -> dict: ...
 
 
-class WindowsCredentialVault:
+class SystemCredentialVault:
     service = "INformigados.VisalytLab.OpenAI"
     account = "api-key"
 
     @staticmethod
     def backend():
-        if os.name != "nt":
-            raise AIError("vault_unavailable", "The OpenAI credential vault is supported on Windows.")
         try:
-            from keyring.backends.Windows import WinVaultKeyring
-
-            return WinVaultKeyring()
+            if sys.platform == "win32":
+                from keyring.backends.Windows import WinVaultKeyring
+                return WinVaultKeyring()
+            if sys.platform == "darwin":
+                from keyring.backends.macOS import Keyring
+                return Keyring()
+            if sys.platform.startswith("linux"):
+                from keyring.backends.SecretService import Keyring
+                return Keyring()
         except Exception:
-            raise AIError("vault_unavailable", "Windows Credential Manager could not be opened.") from None
+            raise AIError("vault_unavailable", "The system credential store could not be opened.") from None
+        raise AIError("vault_unavailable", "A system credential store is unavailable on this platform.")
 
     def read(self) -> str | None:
         backend = self.backend()
         try:
             return backend.get_password(self.service, self.account)
         except Exception:
-            raise AIError("vault_read", "The API key could not be read from Windows Credential Manager.") from None
+            raise AIError("vault_read", "The API key could not be read from the system credential store.") from None
 
     def save(self, key: str):
         key = key.strip()
@@ -64,7 +70,7 @@ class WindowsCredentialVault:
         try:
             backend.set_password(self.service, self.account, key)
         except Exception:
-            raise AIError("vault_write", "The API key could not be saved in Windows Credential Manager.") from None
+            raise AIError("vault_write", "The API key could not be saved in the system credential store.") from None
 
     def remove(self):
         if not self.read():
@@ -72,7 +78,7 @@ class WindowsCredentialVault:
         try:
             self.backend().delete_password(self.service, self.account)
         except Exception:
-            raise AIError("vault_remove", "The API key could not be removed from Windows Credential Manager.") from None
+            raise AIError("vault_remove", "The API key could not be removed from the system credential store.") from None
 
 
 def client(transport=None) -> httpx.AsyncClient:
@@ -188,20 +194,32 @@ def short_identifier(value):
 
 
 def find_ollama() -> Path | None:
+    candidates = []
     if os.name == "nt":
         for variable, suffix in (("LOCALAPPDATA", ("Programs", "Ollama")), ("ProgramFiles", ("Ollama",))):
             parent = os.environ.get(variable)
             if parent:
-                executable = Path(parent, *suffix, "ollama.exe")
-                if executable.is_file():
-                    return executable
-    return None
+                candidates.append(Path(parent, *suffix, "ollama.exe"))
+    elif os.name == "posix":
+        if sys.platform == "darwin":
+            candidates.extend((Path("/Applications/Ollama.app/Contents/Resources/ollama"),
+                               Path("/opt/homebrew/bin/ollama")))
+        candidates.extend((Path("/usr/local/bin/ollama"), Path("/usr/bin/ollama")))
+    return next((path for path in candidates if path.is_file() and os.access(path, os.X_OK)), None)
+
+
+def validate_ollama_executable(path: Path) -> Path:
+    executable = local_source(path)
+    names = {"ollama.exe", "ollama"} if os.name == "nt" else {"ollama"}
+    if executable.name.casefold() not in names or not executable.is_file() or not os.access(executable, os.X_OK):
+        raise ValueError("Select the executable from your Ollama installation.")
+    return executable
 
 
 def ollama_environment(port: int) -> dict[str, str]:
     allowed = {
         "systemroot", "systemdrive", "path", "pathext", "temp", "tmp", "home", "userprofile",
-        "homedrive", "homepath", "localappdata", "appdata", "programdata", "programfiles", "ollama_models",
+        "homedrive", "homepath", "localappdata", "appdata", "programdata", "programfiles", "ollama_models", "tmpdir",
     }
     env = {key: value for key, value in os.environ.items() if key.casefold() in allowed}
     if env.get("OLLAMA_MODELS"):
@@ -230,9 +248,7 @@ async def managed_ollama(executable: Path | None, session):
     if executable is None:
         raise AIError("ollama_missing", "Install Ollama or select its executable in Providers.")
     try:
-        executable = local_source(executable)
-        if not executable.is_file() or executable.name.casefold() not in {"ollama", "ollama.exe"}:
-            raise ValueError
+        executable = validate_ollama_executable(executable)
     except (OSError, ValueError):
         raise AIError("ollama_path", "Select the Ollama executable on a local drive.") from None
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
@@ -243,6 +259,7 @@ async def managed_ollama(executable: Path | None, session):
     try:
         process = await asyncio.create_subprocess_exec(
             str(executable), "serve", cwd=executable.parent, env=ollama_environment(port), creationflags=creationflags,
+            start_new_session=os.name == "posix",
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
         )
     except OSError:
@@ -355,7 +372,7 @@ class OllamaProvider:
                 "usage": reported_usage(data, self.provider_id)}
 
 
-def run_provider(config: AIConfig, vault: WindowsCredentialVault, cancel: Event,
+def run_provider(config: AIConfig, vault: SystemCredentialVault, cancel: Event,
                  request: AIRequest | None = None, provider_factory=None):
     # A Classic or disabled configuration returns before accessing the vault, launching a process or opening a socket.
     config.model()

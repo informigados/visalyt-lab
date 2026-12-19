@@ -16,10 +16,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>API key saved in Windows Credential Manager</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>No API key saved</source>
         <translation type="unfinished"></translation>
     </message>
@@ -80,7 +76,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Use the standard Windows installation</source>
+        <source>API key saved in the system credential store</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Find Ollama in its standard installation paths</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -265,6 +265,173 @@
     </message>
     <message>
         <source>No frame selected</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>HelpPage</name>
+    <message>
+        <source>Help</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a workflow to see its controls and limits.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Help topics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Help topic</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selected help topic</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Projects and media</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Dashboard or Projects to create a project. Select Import media in the Analysis Workspace to add an image or video. Open sample image is available for a first study.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The Media Library shows source metadata, previews, and hashes. If a source moves, choose Relink source and select the original file. A modified file can be imported separately so its results remain distinct.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Media Library</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Measurements and calibration</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a point, distance, angle, or region tool in the workspace. Mark the required points in the viewer and review the result in the inspector.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>To measure a physical distance, mark both ends of a known length and calibrate that frame. Use a reference in the same image plane as the object. Review the source units before reporting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Analysis Workspace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Motion, profiles, and thresholds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a point or a region in a video and open Run motion analysis. Choose point tracking or optical flow, then set the time interval. Use the timeline or chart to inspect the source frames.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Point tracking can estimate apparent speed and acceleration in source pixels. Jump to peak opens its associated frame. A gap in tracking can make a result unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save a profile to reuse its setup. Add a formula and choose Set threshold to record whether a result meets a specified limit. If input data is missing, the threshold result can be inconclusive.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compare sources</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Compare to review two sources or frames side by side. Select each frame and choose the display mode.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use overlay or pixel differences with aligned frames. A pixel difference can also reflect changes in framing, lighting, or compression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Compare</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reports and recorded results</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Reports to select source evidence and results, then export a PDF or editable DOCX. Export results in the workspace saves measurement data as CSV or JSON.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open History to review recorded operations and exports. Check the source, calibration, units, and limitations before sharing a result.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Reports</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Offline use and optional AI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Classic analysis uses local algorithms. Use Local AI with a supported local Ollama installation, or supply credentials for Cloud AI.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Review the content before approving an external request. With Hybrid, the request can include selected classical results. Review AI interpretations alongside the recorded observations.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open AI &amp; Models</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Backups and local data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Settings and choose Back up library. Store a separate copy of the original media and exported documents. The library backup saves project records and links to sources.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Restore from backup to recover a library. Review any project or file warnings after restoring.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance and task feedback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a light, dark, or system theme in Settings. A window with less space shows a compact navigation bar. Use the button tooltips to identify the icons.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The task bar shows progress when the operation can measure it. In Settings, preview the four cues for start, progress, completion and failure. Toggle task sounds or animation at any time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keyboard shortcuts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{} creates a project. {} imports media. Use Tab to move focus between controls.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>With the viewer focused, use Space to play or pause. With Pan selected, the Left and Right arrows step through video frames.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press Escape to cancel pending points. Press {} to close a polygon.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press F1 to open Help.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1062,6 +1229,10 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Help</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Local storage</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1071,6 +1242,10 @@ Statistics in px/frame</source>
     </message>
     <message>
         <source>Ready · Original media is preserved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Current task progress</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1406,6 +1581,14 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Task completed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Task failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Generated sample image</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1578,6 +1761,10 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Measuring frame sharpness…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Export annotated frame</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1746,11 +1933,39 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Appearance and local project storage.</source>
+        <source>Comparing aligned frames…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance, task feedback, and local project storage.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Appearance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Task feedback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Animate task feedback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play task sounds</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Preview sounds…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Task started</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Progress milestone</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1809,7 +2024,7 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Save to Windows Credential Manager</source>
+        <source>Save to your system credential store</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

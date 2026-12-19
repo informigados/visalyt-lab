@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QColor, QFontDatabase, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 ASSETS = Path(__file__).with_name("assets")
@@ -16,6 +16,9 @@ COLORS = {
 PATHS = {
     "dashboard": "M3 4h8v7H3zM14 4h7v11h-7zM3 14h8v6H3zM14 18h7v2h-7z",
     "history": "M4 5v5h5m-5 0a8 8 0 1 1 1 8m7-10v5l4 2",
+    "help": "M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20zM9 9a3 3 0 1 1 4 3c-1 .6-1 1-1 2m0 3v.1",
+    "check": "M4 12l5 5L20 6",
+    "warning": "M12 3 2.5 20h19zM12 9v4m0 3v.1",
     "workspace": "M8 3H3v5m13-5h5v5m0 8v5h-5m-8 0H3v-5m9-9v10M7 12h10",
     "folder": "M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9H3z",
     "media": "M3 4h18v16H3zM10 8l6 4-6 4z",
@@ -24,6 +27,8 @@ PATHS = {
     "plus": "M12 5v14M5 12h14",
     "minus": "M5 12h14",
     "download": "M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5",
+    "restore": "M4 11a8 8 0 1 1 1 6M4 5v6h6m2-3v4l3 2",
+    "trash": "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6",
     "pan": "m5 3 13 10-6 1-3 6z",
     "point": "M12 7v10m-5-5h10M12 3v1m0 16v1M3 12h1m16 0h1",
     "distance": "m3 16 13-13 5 5-13 13zM8 11l3 3m0-6 2 2m1-5 3 3",
@@ -71,8 +76,9 @@ def apply(app, colors: dict[str, str]):
     }.items():
         palette.setColor(getattr(QPalette.ColorRole, role), QColor(color))
     app.setPalette(palette)
+    fixed_font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
     app.setStyleSheet(f"""
-        QWidget {{font-family: 'Segoe UI'; font-size: 13px; color:{c['text']};}}
+        QWidget {{font-size: 13px; color:{c['text']};}}
         QMainWindow, QDialog {{background:{c['base']};}}
         #top, #nav {{background:{c['nav']};}}
         #top {{border-bottom:1px solid {c['line']};}}
@@ -85,7 +91,7 @@ def apply(app, colors: dict[str, str]):
         QLabel[role="title"] {{font-size:29px; font-weight:700;}}
         QLabel[role="section"] {{font-size:14px; font-weight:700;}}
         QLabel[role="emptyTitle"] {{font-size:23px; font-weight:700;}}
-        QLabel[role="mono"] {{font-family:Consolas; font-size:12px; color:{c['muted']};}}
+        QLabel[role="mono"] {{font-family:'{fixed_font}'; font-size:12px; color:{c['muted']};}}
         QLabel[role="big"] {{font-size:23px; font-weight:700; color:{c['accent']};}}
         QLabel[role="warn"] {{color:{c['warn']};}}
         QFrame[role="card"] {{background:{c['panel']}; border:1px solid {c['line']}; border-radius:10px;}}

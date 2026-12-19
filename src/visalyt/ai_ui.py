@@ -238,7 +238,7 @@ class AIPage(QWidget):
         if available != self.credential_available:
             self.connection_status.clear()
         self.credential_available = available
-        self.credential_status.setText(self.tr("API key saved in Windows Credential Manager") if available
+        self.credential_status.setText(self.tr("API key saved in the system credential store") if available
                                        else self.tr("No API key saved"))
         self.update_controls()
 
@@ -328,7 +328,7 @@ class AIPage(QWidget):
         self.executable = button(self.tr("Select Ollama executable"))
         self.executable.clicked.connect(self.choose_executable_requested)
         self.executable_status = text(self.settings.value("ai/ollama_executable", "", type=str)
-                                      or self.tr("Use the standard Windows installation"), "muted", True)
+                                      or self.tr("Find Ollama in its standard installation paths"), "muted", True)
         local.addRow(self.executable, self.executable_status)
         layout.addLayout(local)
         layout.addWidget(text(self.tr("OpenAI · External API"), "section"))

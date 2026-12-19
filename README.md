@@ -16,11 +16,11 @@ Measure and compare images and video in a desktop workspace. Visalyt Lab combine
 
 ## 🖥️ Install on Windows
 
-1. Open the [1.1.0 release](https://github.com/informigados/visalyt-lab/releases/tag/v1.1.0) and download `VisalytLab-Setup-1.1.0-x64.exe` and its `.sha256` file.
+1. Open the [1.2.0 release](https://github.com/informigados/visalyt-lab/releases/tag/v1.2.0) and download `VisalytLab-Setup-1.2.0-x64.exe` and its `.sha256` file.
 2. Compare the installer hash with the value in the checksum file.
 
    ~~~powershell
-   Get-FileHash .\VisalytLab-Setup-1.1.0-x64.exe -Algorithm SHA256
+   Get-FileHash .\VisalytLab-Setup-1.2.0-x64.exe -Algorithm SHA256
    ~~~
 
 3. Run the installer and keep **Create a desktop shortcut** selected if you want a desktop icon. Open **Visalyt Lab** from the desktop or Start menu. The window has standard Windows controls to minimize, maximize, restore, and close. Its icon appears on the taskbar while the app is open.
@@ -48,11 +48,15 @@ The workspace in dark mode, using the bundled sample image.
 
 Motion values describe movement in the image plane. Physical distance measurements require a usable scale reference in the same plane.
 
+Open **Help** from the sidebar or press **F1** for workflow guidance. In **Settings → Task feedback**, preview the cues for start, progress, completion, and failure. Sounds are opt-in. The progress cue plays once at a measured milestone during a longer task. Animation and sounds can be controlled separately.
+
 ## 🔒 Where your data stays
 
-The desktop app stores project records in your local Windows profile and links to the original media. **Settings → Back up library** saves the project library. Keep your source files separately. Uninstalling the app preserves project data.
+The desktop app stores project records in your local user profile and links to the original media. **Settings → Back up library** saves the project library. Keep your source files separately. The Windows uninstaller preserves project data.
 
 **Classic** runs offline. Optional AI adapters are available for a compatible local Ollama setup and for OpenAI. To use OpenAI, supply your own key and approve the selected content before sending it. The app stores the key in Windows Credential Manager. **Hybrid** can include selected classical results in the request. AI interpretations are recorded separately for review. The offline workflow was validated for this release. Live-provider verification remains pending.
+
+The macOS and Linux source builds use Keychain or Secret Service respectively when available. Classic analysis does not require a credential store.
 
 ## 🔧 Run from source
 
@@ -65,6 +69,18 @@ py -3.14 -m venv .venv
 ~~~
 
 Setup downloads dependencies. The core application can run offline after setup.
+
+### macOS and Linux development builds
+
+Native verification is pending on macOS and Linux. Use a Python 3.13 or 3.14 environment on the platform you want to check. On Linux, install the Qt desktop runtime libraries provided by your distribution.
+
+~~~bash
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -e .
+.venv/bin/python -m visalyt
+~~~
+
+To build a native application on macOS or Linux, install the build dependencies with `.venv/bin/python -m pip install -e '.[desktop-build]'` and run `.venv/bin/python packaging/build_desktop.py`. The outputs are a macOS app bundle or a Linux application directory. Windows installers remain available from [Releases](https://github.com/informigados/visalyt-lab/releases).
 
 ## 📚 Project resources
 

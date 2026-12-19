@@ -6,9 +6,8 @@ from typing import TYPE_CHECKING
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox
 
 from .ai_contract import AIError, MAX_FRAMES, Mode, encode_frame, prepare_request
-from .ai_providers import WindowsCredentialVault, run_provider
+from .ai_providers import SystemCredentialVault, run_provider, validate_ollama_executable
 from .ai_ui import AIPage, ReviewDialog
-from .media import local_source
 
 if TYPE_CHECKING:
     from .app import Window
@@ -18,7 +17,7 @@ class AIWorkflow:
     def __init__(self, window: "Window"):
         self.window = window
         self.store = window.store
-        self.vault = WindowsCredentialVault()
+        self.vault = SystemCredentialVault()
         self.provider_factory = None
         self.frames = []
         self.next_frame_id = 1
@@ -48,6 +47,7 @@ class AIWorkflow:
         try:
             self.page.set_credential(bool(self.vault.read()))
         except AIError as error:
+            self.page.set_credential(False)
             self.page.credential_status.setText(str(error))
         self.set_project(self.window.project_id)
 
@@ -96,16 +96,13 @@ class AIWorkflow:
                                                  filter="Ollama (ollama.exe ollama)")
         if filename:
             try:
-                path = local_source(Path(filename))
-                if path.name.casefold() not in {"ollama.exe", "ollama"} or not path.is_file():
-                    raise AIError("ollama_path", "Select the executable from your Ollama installation.")
-                self.page.set_executable(path)
+                self.page.set_executable(validate_ollama_executable(Path(filename)))
             except (OSError, ValueError, AIError) as error:
                 self.window.error(error)
 
     def save_credential(self):
         key, accepted = QInputDialog.getText(self.window, self.page.tr("OpenAI API key"),
-                                             self.page.tr("Save to Windows Credential Manager"),
+                                             self.page.tr("Save to your system credential store"),
                                              QLineEdit.EchoMode.Password)
         if accepted:
             try:
@@ -147,7 +144,7 @@ class AIWorkflow:
 
         self.window.run_task(
             lambda cancel, _: run_provider(config, self.vault, cancel, provider_factory=self.provider_factory),
-            success, self.page.tr("Testing provider connection…"), settled, indeterminate=True,
+            success, self.page.tr("Testing provider connection…"), settled, indeterminate=True, task_icon="ai",
         )
 
     def review(self):
@@ -189,7 +186,7 @@ class AIWorkflow:
         self.window.run_task(
             lambda cancel, _: run_provider(request.config, self.vault, cancel, request, self.provider_factory),
             lambda _: self.window.message(self.page.tr("AI interpretation saved")),
-            self.page.tr("Waiting for AI interpretation…"), finished, indeterminate=True,
+            self.page.tr("Waiting for AI interpretation…"), finished, indeterminate=True, task_icon="ai",
         )
 
     def export_record(self):

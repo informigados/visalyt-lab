@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Add an in-app Help page with workflow guidance, keyboard shortcuts, and links to the relevant controls.
+- Add optional task animations and distinct, previewable sounds for start, measured progress, completion and failure. Show task-specific status icons for source verification, comparison, AI and reports.
+- Improve compact navigation and use system fonts on macOS and Linux.
+- Prepare native build commands for macOS and Linux and use each platform's credential store for optional external AI.
+
 ## 1.1.0
 
 - Add optional threshold conditions to motion formulas. Each run records the comparison, its unit and the outcome. Unavailable values and runs stopped at the processing limit produce an inconclusive condition result.

@@ -1,5 +1,6 @@
 import ctypes
 import os
+import signal
 from contextlib import contextmanager
 from ctypes import wintypes
 
@@ -26,10 +27,22 @@ class ExtendedLimits(ctypes.Structure):
 
 @contextmanager
 def process_job(pid: int):
-    """Contain the Windows inference process and descendants during a local request."""
-    if os.name != "nt":
-        yield
+    """Clean up an owned inference process and descendants when its request ends."""
+    if os.name == "posix":
+        # The caller starts the child in its own session. Never signal a group
+        # that might contain Visalyt or unrelated desktop applications.
+        if os.getpgid(pid) != pid or os.getsid(pid) != pid:
+            raise OSError("The inference process did not start in a dedicated session.")
+        try:
+            yield
+        finally:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         return
+    if os.name != "nt":
+        raise OSError("Owned inference processes are unsupported on this platform.")
 
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]

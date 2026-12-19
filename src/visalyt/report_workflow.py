@@ -283,4 +283,5 @@ class ReportWorkflow:
                 self.refresh_audit(identifier)
 
         self.window.run_task(write, lambda _: self.window.message(self.page.tr("Exported ") + target.name),
-                             self.page.tr("Preparing export…"), finish, indeterminate=True, commit_on_result=True)
+                             self.page.tr("Preparing export…"), finish, indeterminate=True, commit_on_result=True,
+                             task_icon="report")

@@ -10,10 +10,10 @@ We use coordinated disclosure. Please give the maintainers time to investigate a
 
 ## 📦 Supported versions
 
-Report security findings against the latest public release, **1.1.0**. Include the exact installed version or source commit, including when the issue was observed on an earlier version.
+Report security findings against the latest public release, **1.2.0**. Include the exact installed version or source commit, including when the issue was observed on an earlier version.
 
 ## 💾 Data boundaries
 
 - Classic analysis operates offline. The local library stores project data and references the source files. Library backups include project records. Keep source media separately.
-- Local AI uses a compatible Ollama process on the device. External AI sends the content shown in the approval step to the selected provider. The Windows credential store holds the external API key.
+- Local AI uses a compatible Ollama process on the device. External AI sends the content shown in the approval step to the selected provider. The system credential store holds the API key. Native validation on macOS and Linux is pending.
 - Source hashes and run history support integrity checks and review. Follow the data handling and evidence procedures applicable to your work.
