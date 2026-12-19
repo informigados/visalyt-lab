@@ -459,6 +459,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Threshold condition</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tracking time coverage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tracked path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Peak apparent acceleration</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Issue</source>
         <translation type="unfinished"></translation>
     </message>
@@ -565,6 +581,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Set threshold…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Condition</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Save as new profile…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -595,6 +619,8 @@ measured_pairs, missing_pairs (counts)
 
 reference (configured value and unit, when set)
 
+Point tracking only: tracked_path and net_displacement (px), tracked_mean_speed (px/s), track_coverage (fraction), peak_track_acceleration (px/s²)
+
 Use numbers, parentheses and +, −, *, /.
 Example: measured_pairs / (measured_pairs + missing_pairs)</source>
         <translation type="unfinished"></translation>
@@ -605,6 +631,14 @@ Example: measured_pairs / (measured_pairs + missing_pairs)</source>
     </message>
     <message>
         <source>dimensionless</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional · add a formula first</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No threshold</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -647,7 +681,11 @@ Example: measured_pairs / (measured_pairs + missing_pairs)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Motion series units</source>
+        <source>Motion chart series</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Jump to peak…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -681,11 +719,59 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Tracked path (px)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Apparent acceleration (px/s²)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tracking covers {:.1%} of sampled time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tracked path: {:.3g} px</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mean / peak speed: {:.3g} / {:.3g} px/s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Net displacement: {:.3g} px</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Net displacement unavailable for a partial track.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Apparent acceleration · Peak {:.3g} px/s² · Estimates: {}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Acceleration requires three consecutively tracked frames.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Peak speed · {}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Peak acceleration · {}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Formula unavailable · {}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Formula result · {:.6g}{}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Threshold {} · {}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -706,6 +792,14 @@ Statistics in px/frame</source>
     </message>
     <message>
         <source>Map scale: 0–{:.3g} px/frame</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Apparent acceleration: {:.3g} px/s²</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No acceleration estimate at this frame.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -887,6 +981,33 @@ Statistics in px/frame</source>
     </message>
     <message>
         <source>There are no classical results on these frames.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ThresholdDialog</name>
+    <message>
+        <source>Formula threshold</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Formula result</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&amp;Threshold</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a valid formula before setting a threshold.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a new threshold in the formula&apos;s current unit.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove condition</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

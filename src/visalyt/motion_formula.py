@@ -16,12 +16,18 @@ _INPUT_UNITS = {
     "mean_rate": (1, 0, -1),
     "measured_pairs": _SCALAR,
     "missing_pairs": _SCALAR,
+    "tracked_path": (1, 0, 0),
+    "net_displacement": (1, 0, 0),
+    "tracked_mean_speed": (1, 0, -1),
+    "track_coverage": _SCALAR,
+    "peak_track_acceleration": (1, 0, -2),
 }
 REFERENCE_UNITS = {"px/frame": _PER_FRAME, "px/s": (1, 0, -1), "1": _SCALAR}
 REFERENCE_MAX_VALUE = 1_000_000_000
 _BINARY = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 _UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
 _INPUT_CHARACTERS = re.compile(r"[a-zA-Z0-9_.+*/() \t-]+")
+CONDITION_OPERATORS = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}
 
 
 def _unit_label(dimensions):
@@ -92,6 +98,52 @@ class MotionReference:
 
 
 @dataclass(frozen=True)
+class MotionCondition:
+    comparator: str
+    threshold: float
+    unit: str
+
+    def __post_init__(self):
+        if self.comparator not in CONDITION_OPERATORS:
+            raise ValueError("Choose a supported threshold comparison.")
+        if type(self.threshold) not in (int, float) or not -REFERENCE_MAX_VALUE <= self.threshold <= REFERENCE_MAX_VALUE:
+            raise ValueError("Enter a threshold between -1,000,000,000 and 1,000,000,000.")
+
+    def validate_unit(self, unit: str | None):
+        if unit is None:
+            raise ValueError("Enter a formula or remove the threshold condition.")
+        if unit != self.unit:
+            raise ValueError("The formula unit changed. Update or remove the threshold condition.")
+
+    def snapshot(self):
+        return asdict(self)
+
+    def evaluate(self, metric: dict, *, truncated: bool) -> dict:
+        self.validate_unit(metric["unit"])
+        result = self.snapshot() | {"status": "inconclusive"}
+        if metric["value"] is None:
+            return result | {"reason": metric["reason"]}
+        if truncated:
+            return result | {"reason": "truncated_interval"}
+        met = CONDITION_OPERATORS[self.comparator](metric["value"], self.threshold)
+        return result | {"status": "met" if met else "not_met"}
+
+
+def condition_threshold(condition: dict) -> str:
+    unit = "" if condition["unit"] == "1" else f" {condition['unit']}"
+    return f"{condition['comparator']} {condition['threshold']:.12g}{unit}"
+
+
+def condition_outcome(condition: dict) -> str:
+    if condition["status"] == "inconclusive":
+        reason = condition["reason"]
+        explanation = ("The run reached its processing limit." if reason == "truncated_interval"
+                       else FORMULA_REASONS[reason])
+        return f"Inconclusive · {explanation}"
+    return "Met" if condition["status"] == "met" else "Not met"
+
+
+@dataclass(frozen=True)
 class MotionFormula:
     expression: str
     unit: str
@@ -108,6 +160,12 @@ class MotionFormula:
         values = {"mean_motion": stats["mean"], "median_motion": stats["median"], "motion_sd": stats["stddev"],
                   "mean_rate": mean(rates) if rates else None,
                   "measured_pairs": stats["count"], "missing_pairs": stats["missing"]}
+        trajectory = result.get("trajectory", {})
+        values.update(tracked_path=trajectory.get("tracked_path_px"),
+                      net_displacement=trajectory.get("net_displacement_px"),
+                      tracked_mean_speed=trajectory.get("mean_speed_px_s"),
+                      track_coverage=trajectory.get("coverage"),
+                      peak_track_acceleration=trajectory.get("peak_acceleration_px_s2"))
         if self.reference is not None:
             values["reference"] = self.reference.value
         inputs = {name: values[name] for name in self.inputs}

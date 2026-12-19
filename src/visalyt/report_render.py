@@ -36,7 +36,7 @@ def motion_chart(figure: Figure) -> bytes:
     image = Image.new("RGB", (figure.width, figure.height), PALE)
     draw = ImageDraw.Draw(image)
     left, top, right, bottom = 106, 82, figure.width - 56, figure.height - 67
-    draw.text((28, 22), "Apparent movement / px per frame", font=bold, fill=INK)
+    draw.text((28, 22), figure.chart_title, font=bold, fill=INK)
     start, end = figure.chart_samples[0][0], figure.chart_samples[-1][0]
     peak = max((value for _, value in figure.chart_samples if value is not None), default=0) or 1.0
     for fraction in (0, 0.25, 0.5, 0.75, 1):

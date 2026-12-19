@@ -4,8 +4,9 @@ from threading import Event
 from typing import Callable
 
 from .domain import Asset
+from .kinematics import track_kinematics
 from .media import MAX_SEEK_FRAMES, US, Cancelled, Video, fingerprint, inspect_header, local_source, source_state
-from .motion_formula import MotionReference, motion_formula
+from .motion_formula import MotionCondition, MotionReference, motion_formula
 
 MAX_PAIRS = 240
 MAX_INTERVAL_US = 20 * US
@@ -88,11 +89,19 @@ def calculate_motion(asset: Asset, method: str, params: dict, cancel: Event,
     finally:
         video.close()
     result["opencv_version"] = cv.__version__
+    if method == "lucas_kanade" and seed_kind == "point":
+        result["trajectory"] = track_kinematics(result["samples"], truncated=result["truncated"])
+    condition = params.get("motion_condition")
     if definition := params.get("formula"):
         reference = params.get("motion_reference")
         formula = motion_formula(definition["expression"], definition["version"],
                                  reference=MotionReference(**reference) if reference else None)
-        result["derived_metric"] = formula.evaluate(result)
+        metric = formula.evaluate(result)
+        if condition is not None:
+            metric["condition"] = MotionCondition(**condition).evaluate(metric, truncated=result["truncated"])
+        result["derived_metric"] = metric
+    elif condition is not None:
+        raise ValueError("Enter a formula or remove the threshold condition.")
     progress(100)
     return result
 

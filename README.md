@@ -16,11 +16,11 @@ Measure and compare images and video in a desktop workspace. Visalyt Lab combine
 
 ## 🖥️ Install on Windows
 
-1. Open **Releases** and download `VisalytLab-Setup-1.0.0-x64.exe` and its `.sha256` file.
+1. Open the [1.1.0 release](https://github.com/informigados/visalyt-lab/releases/tag/v1.1.0) and download `VisalytLab-Setup-1.1.0-x64.exe` and its `.sha256` file.
 2. Compare the installer hash with the value in the checksum file.
 
    ~~~powershell
-   Get-FileHash .\VisalytLab-Setup-1.0.0-x64.exe -Algorithm SHA256
+   Get-FileHash .\VisalytLab-Setup-1.1.0-x64.exe -Algorithm SHA256
    ~~~
 
 3. Run the installer and keep **Create a desktop shortcut** selected if you want a desktop icon. Open **Visalyt Lab** from the desktop or Start menu. The window has standard Windows controls to minimize, maximize, restore, and close. Its icon appears on the taskbar while the app is open.
@@ -36,6 +36,7 @@ The workspace in dark mode, using the bundled sample image.
 - Work with JPEG, PNG, and supported MP4, MOV, AVI, or MKV files. Review metadata, navigate by video frame, and relink a moved source using its recorded SHA-256.
 - Mark points and regions, measure distances and angles, compare proportions, and apply a scale reference on a calibrated image plane.
 - Track motion with Lucas–Kanade or inspect apparent displacement with Farnebäck optical flow. Review the chart and the underlying frames, correct tracked points manually, and reuse versioned profiles with a formula and a numeric reference.
+- Inspect point trajectories, apparent speed and acceleration in source pixels. Jump to peak frames, review the timestamps used for each estimate, and use formula thresholds to check criteria such as tracking coverage.
 - Compare images or video frames side by side and use overlays or pixel differences for aligned frames. Export annotated PNGs, PDF and editable DOCX reports, or CSV and JSON results.
 - Organize projects in the Dashboard and Media Library. Filter analysis runs and exports in **History**, back up or restore the library, and use light, dark, or system appearance.
 

@@ -10,7 +10,7 @@ We use coordinated disclosure. Please give the maintainers time to investigate a
 
 ## 📦 Supported versions
 
-Report security findings against **1.0.0**, the first public release, and include the exact installed version or source commit. Development builds may differ from the release.
+Report security findings against the latest public release, **1.1.0**. Include the exact installed version or source commit, including when the issue was observed on an earlier version.
 
 ## 💾 Data boundaries
 

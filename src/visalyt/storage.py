@@ -11,10 +11,10 @@ from PySide6.QtCore import QIODevice, QSaveFile
 
 from . import __version__
 from .domain import Asset, Measurement, frame_calibrations, physical_measurement
-from .motion_formula import FORMULA_REASONS, MotionReference
+from .motion_formula import FORMULA_REASONS, MotionCondition, MotionReference, condition_outcome, condition_threshold
 from .motion_profiles import MotionProfile
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 
 def utc_now() -> str:
@@ -129,6 +129,10 @@ class Store:
                     db.execute("ALTER TABLE motion_profile ADD COLUMN formula TEXT NOT NULL DEFAULT ''")
                 if "reference" not in columns:
                     db.execute("ALTER TABLE motion_profile ADD COLUMN reference TEXT")
+            if version < 10:
+                columns = {column["name"] for column in db.execute("PRAGMA table_info(motion_profile)")}
+                if "condition" not in columns:
+                    db.execute("ALTER TABLE motion_profile ADD COLUMN condition TEXT")
             if version < SCHEMA_VERSION:
                 db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
@@ -259,13 +263,15 @@ class Store:
                 )
                 SELECT activity.id, asset_id, category, operation, outcome, started_at, finished_at, message,
                        version, details, destination, revision, output_sha256, asset.path AS source,
-                       asset.sha256 AS source_sha256, json_extract(result, '$.derived_metric') AS derived_metric
+                       asset.sha256 AS source_sha256, json_extract(result, '$.derived_metric') AS derived_metric,
+                       json_extract(result, '$.trajectory') AS trajectory
                 FROM activity JOIN asset ON activity.asset_id=asset.id
                 WHERE asset.project_id=? AND (? IS NULL OR category=?)
                 ORDER BY COALESCE(finished_at, started_at) DESC, activity.id DESC LIMIT ? OFFSET ?
             """, (project_id, category, category, limit, offset))
             return [dict(row) | {"details": json.loads(row["details"]), "source": Path(row["source"]).name,
-                                 "derived_metric": json.loads(row["derived_metric"] or "null")}
+                                 "derived_metric": json.loads(row["derived_metric"] or "null"),
+                                 "trajectory": json.loads(row["trajectory"] or "null")}
                     for row in rows]
 
     def add_measurement(self, asset: Asset, timestamp_us: int | None, result: Measurement):
@@ -306,12 +312,14 @@ class Store:
             profiles = []
             for row in rows:
                 reference = MotionReference(**json.loads(row["reference"])) if row["reference"] else None
-                profiles.append(MotionProfile(**(dict(row) | {"reference": reference})))
+                condition = MotionCondition(**json.loads(row["condition"])) if row["condition"] else None
+                profiles.append(MotionProfile(**(dict(row) | {"reference": reference, "condition": condition})))
             return profiles
 
     def save_motion_profile(self, name: str, target: str, seed_kind: str, method: str, interval_us: int,
                             previous: MotionProfile | None = None, *, formula: str = "",
-                            reference: MotionReference | None = None) -> MotionProfile:
+                            reference: MotionReference | None = None,
+                            condition: MotionCondition | None = None) -> MotionProfile:
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             if previous:
@@ -321,11 +329,15 @@ class Store:
             profile = MotionProfile(previous.id if previous else str(uuid4()),
                                     previous.revision + 1 if previous else 1,
                                     name.strip(), target.strip(), seed_kind, method, interval_us, formula.strip(),
-                                    reference)
+                                    reference, condition)
+            values = profile.snapshot()
+            for key in ("reference", "condition"):
+                values[key] = json.dumps(values[key]) if values[key] is not None else None
             db.execute("""
-                INSERT INTO motion_profile (id, revision, name, target, seed_kind, method, interval_us, formula, reference)
-                VALUES (:id, :revision, :name, :target, :seed_kind, :method, :interval_us, :formula, :reference)
-            """, profile.snapshot() | {"reference": json.dumps(reference.snapshot()) if reference else None})
+                INSERT INTO motion_profile
+                    (id, revision, name, target, seed_kind, method, interval_us, formula, reference, condition)
+                VALUES (:id, :revision, :name, :target, :seed_kind, :method, :interval_us, :formula, :reference, :condition)
+            """, values)
             return profile
 
     def finish_run(self, run_id: str, outcome: str, result: dict | None = None, message: str | None = None):
@@ -549,7 +561,8 @@ def results_bytes(asset: Asset, rows: list[dict], kind: str, runs: list[dict] | 
             common = {"run_id": run["id"], "sha256": asset.sha256, "method": run["method"],
                       "created_at": run["started_at"], "version": run["version"]}
             writer.writerow(common | {"record_type": "analysis_run", "status": run["outcome"]})
-            if metric := (run["result"] or {}).get("derived_metric"):
+            result = run["result"] or {}
+            if metric := result.get("derived_metric"):
                 note = f"Formula v{metric['version']}: {metric['expression']}"
                 if reference := run["params"].get("motion_reference"):
                     note += f" · Reference: {reference['label']} ({reference['value']} {reference['unit']})"
@@ -557,11 +570,45 @@ def results_bytes(asset: Asset, rows: list[dict], kind: str, runs: list[dict] | 
                     note += f" · {FORMULA_REASONS[metric['reason']]}"
                 writer.writerow(common | {"record_type": "derived_motion_metric", "status": metric["status"],
                                           "value": metric["value"], "unit": metric["unit"], "notes": note})
-            for sample in (run["result"] or {}).get("samples", []):
+                if condition := metric.get("condition"):
+                    writer.writerow(common | {"record_type": "motion_threshold", "status": condition["status"],
+                                              "value": metric["value"], "unit": condition["unit"],
+                                              "notes": f"Threshold {condition_threshold(condition)} · {condition_outcome(condition)}"})
+            if trajectory := result.get("trajectory"):
+                for key, unit in (("tracked_path_px", "px"), ("net_displacement_px", "px"),
+                                  ("mean_speed_px_s", "px/s"), ("peak_speed_px_s", "px/s"), ("coverage", "1")):
+                    writer.writerow(common | {"record_type": "trajectory_summary", "kind": key,
+                                              "status": "unavailable" if trajectory[key] is None else trajectory["status"],
+                                              "value": trajectory[key], "unit": unit})
+                if "peak_acceleration_px_s2" in trajectory:
+                    peak = trajectory["peak_acceleration_px_s2"]
+                    writer.writerow(common | {"record_type": "trajectory_summary", "kind": "peak_acceleration_px_s2",
+                                              "status": "unavailable" if peak is None else trajectory["status"],
+                                              "value": peak, "unit": "px/s^2"})
+                for kind, event in trajectory.get("peak_events", {}).items():
+                    value, unit = ((trajectory["peak_speed_px_s"], "px/s") if kind == "speed"
+                                   else (trajectory["peak_acceleration_px_s2"], "px/s^2"))
+                    notes = "Frame timestamps (us): " + ", ".join(map(str, event["window_us"]))
+                    writer.writerow(common | {"record_type": "trajectory_peak", "kind": kind,
+                                              "timestamp_us": event["timestamp_us"], "value": value,
+                                              "unit": unit, "status": "estimated", "notes": notes})
+            for sample in result.get("samples", []):
                 writer.writerow(common | {"record_type": "motion_sample", "timestamp_us": sample["timestamp_us"],
                                           "status": sample["status"], "value": sample["value"], "unit": "px/frame",
                                           "px_per_second": sample["px_per_second"],
                                           "points": json.dumps(sample.get("point"))})
+                if "tracked_path_px" in sample:
+                    writer.writerow(common | {"record_type": "trajectory_sample", "timestamp_us": sample["timestamp_us"],
+                                              "status": sample["status"], "value": sample["tracked_path_px"],
+                                              "unit": "px", "points": json.dumps(sample.get("point"))})
+                if sample.get("acceleration_px_s2") is not None:
+                    ax, ay = sample["acceleration_xy_px_s2"]
+                    notes = "Frame timestamps (us): " + ", ".join(map(str, sample["acceleration_window_us"]))
+                    for kind, value in (("magnitude", sample["acceleration_px_s2"]), ("x", ax), ("y", ay)):
+                        writer.writerow(common | {"record_type": "trajectory_acceleration",
+                                                  "timestamp_us": sample["timestamp_us"], "kind": kind,
+                                                  "status": "estimated", "value": value, "unit": "px/s^2",
+                                                  "notes": notes})
             for correction in run["corrections"]:
                 writer.writerow(common | correction | {"record_type": "track_correction", "method": "manual",
                                                         "points": json.dumps(correction["point"])})

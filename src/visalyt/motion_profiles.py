@@ -1,7 +1,7 @@
 from dataclasses import asdict, dataclass
 
 from .analysis import MAX_INTERVAL_US, supported_methods
-from .motion_formula import MotionReference, motion_formula
+from .motion_formula import MotionCondition, MotionReference, motion_formula
 
 
 @dataclass(frozen=True)
@@ -15,6 +15,7 @@ class MotionProfile:
     interval_us: int
     formula: str = ""
     reference: MotionReference | None = None
+    condition: MotionCondition | None = None
 
     def __post_init__(self):
         if not 1 <= len(self.name) <= 80 or not self.name.strip():
@@ -27,8 +28,9 @@ class MotionProfile:
             raise ValueError("Choose a method that supports the profile target.")
         if not 0 < self.interval_us <= MAX_INTERVAL_US:
             raise ValueError("Choose a profile interval up to 20 seconds.")
-        if self.formula:
-            motion_formula(self.formula, reference=self.reference)
+        formula = motion_formula(self.formula, reference=self.reference) if self.formula else None
+        if self.condition is not None:
+            self.condition.validate_unit(formula.unit if formula else None)
 
     def snapshot(self) -> dict:
         return asdict(self)

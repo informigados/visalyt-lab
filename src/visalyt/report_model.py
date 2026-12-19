@@ -6,7 +6,7 @@ from typing import Iterable
 
 from . import __version__
 from .domain import Asset, frame_calibrations, physical_measurement
-from .motion_formula import FORMULA_REASONS
+from .motion_formula import FORMULA_REASONS, condition_outcome, condition_threshold
 
 MAX_EVIDENCE = 8
 MAX_EVIDENCE_EDGE = 1600
@@ -88,6 +88,7 @@ class Figure:
     height: int
     image: bytes | None = None
     chart_samples: tuple[tuple[int, float | None], ...] = ()
+    chart_title: str = "Apparent movement / px per frame"
 
 
 @dataclass(frozen=True)
@@ -263,6 +264,9 @@ def motion_blocks(run: dict | None) -> tuple[str | Table | Figure, ...]:
         settings += ((f"Formula (v{metric['version']})", metric["expression"]),
                      ("Formula inputs", json.dumps(metric["inputs"], ensure_ascii=False, sort_keys=True)),
                      ("Derived result", outcome))
+        if condition := metric.get("condition"):
+            settings += (("Threshold condition", condition_threshold(condition)),
+                         ("Condition result", condition_outcome(condition)))
     blocks: list[str | Table | Figure] = [Table(("Run parameter", "Recorded value"), settings, (0.30, 0.70))]
     samples = result["samples"]
     blocks.append(Figure("Apparent motion by frame. Gaps indicate unavailable calculations.",
@@ -271,6 +275,37 @@ def motion_blocks(run: dict | None) -> tuple[str | Table | Figure, ...]:
                         tuple((timestamp(s["timestamp_us"]), s["status"].replace("_", " ").capitalize(),
                                number(s["value"]), number(s["px_per_second"])) for s in samples),
                         (0.24, 0.32, 0.22, 0.22)))
+    if trajectory := result.get("trajectory"):
+        blocks.append(Table(("Point trajectory", "Recorded value"), (
+            ("Scope", trajectory["status"].capitalize()),
+            ("Sampled time covered", f"{trajectory['coverage']:.1%}"),
+            ("Tracked path length", number(trajectory["tracked_path_px"], " px")),
+            ("Net displacement", number(trajectory["net_displacement_px"], " px")),
+            ("Mean speed over tracked time", number(trajectory["mean_speed_px_s"], " px/s")),
+            ("Peak sampled speed", number(trajectory["peak_speed_px_s"], " px/s")),
+        ), (0.42, 0.58)))
+        blocks.append(Figure("Accumulated observed segments in source pixels. Gaps add no distance.",
+                             1100, 430, chart_samples=tuple((sample["timestamp_us"], sample["tracked_path_px"])
+                                                            for sample in samples),
+                             chart_title="Tracked path / px"))
+        if "acceleration_samples" in trajectory:
+            blocks.append(Table(("Apparent acceleration", "Recorded value"), (
+                ("Peak magnitude", number(trajectory["peak_acceleration_px_s2"], " px/s²")),
+                ("Estimates", str(trajectory["acceleration_samples"])),
+            ), (0.42, 0.58)))
+            if trajectory["acceleration_samples"]:
+                blocks.append(Figure("Changes in velocity between consecutive tracked frame pairs. "
+                                     "Each estimate is shown at the shared frame.",
+                                     1100, 430, chart_samples=tuple((sample["timestamp_us"],
+                                                                     sample["acceleration_px_s2"])
+                                                                    for sample in samples),
+                                     chart_title="Apparent acceleration / px per second squared"))
+        if events := trajectory.get("peak_events"):
+            labels = {"speed": "Peak speed", "acceleration": "Peak acceleration"}
+            blocks.append(Table(("Peak event", "Frame", "Source frames used"),
+                                tuple((labels[kind], timestamp(event["timestamp_us"]),
+                                       " · ".join(timestamp(mark) for mark in event["window_us"]))
+                                      for kind, event in events.items()), (0.30, 0.22, 0.48)))
     if result.get("truncated"):
         blocks.append("The run reached the configured frame-pair limit.")
     if run.get("corrections"):

@@ -4,7 +4,7 @@ from PySide6.QtCore import QCoreApplication, QLocale, Qt, Signal
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QVBoxLayout, QWidget)
 
-from .motion_formula import FORMULA_REASONS
+from .motion_formula import FORMULA_REASONS, condition_outcome, condition_threshold
 
 translate = QCoreApplication.translate
 
@@ -257,6 +257,16 @@ class History(QWidget):
             value = (FORMULA_REASONS[metric["reason"]] if metric["value"] is None else
                      f"{metric['value']:.9g}" + (f" {metric['unit']}" if metric["unit"] != "1" else ""))
             values.append((translate("LibraryPages", "Formula result"), value))
+            if condition := metric.get("condition"):
+                values.append((translate("LibraryPages", "Threshold condition"),
+                               f"{condition_threshold(condition)} · {condition_outcome(condition)}"))
+        trajectory = record.get("trajectory")
+        if trajectory is not None:
+            values.append((translate("LibraryPages", "Tracking time coverage"), f"{trajectory['coverage']:.1%}"))
+            if trajectory["tracked_path_px"] is not None:
+                values.append((translate("LibraryPages", "Tracked path"), f"{trajectory['tracked_path_px']:.6g} px"))
+            if (peak := trajectory.get("peak_acceleration_px_s2")) is not None:
+                values.append((translate("LibraryPages", "Peak apparent acceleration"), f"{peak:.6g} px/s²"))
         for key, title in (("message", translate("LibraryPages", "Issue")),
                            ("destination", translate("LibraryPages", "Destination")),
                            ("revision", translate("LibraryPages", "Revision")),
@@ -267,6 +277,8 @@ class History(QWidget):
         details = record["details"]
         if metric:
             details = details | {"derived_metric": metric}
+        if trajectory:
+            details = details | {"trajectory": trajectory}
         self.details.setPlainText(text + "\n\n" + translate("LibraryPages", "Recorded parameters and provenance") + "\n"
                                   + json.dumps(details, ensure_ascii=False, indent=2))
 

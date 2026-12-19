@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "visalyt-lab"
-version = "1.0.0"
+version = "1.1.0"
 description = "Local visual analysis workspace for images and video"
 license = "MIT"
 license-files = ["LICENSE"]

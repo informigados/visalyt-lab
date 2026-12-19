@@ -3,12 +3,13 @@ import sqlite3
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout,
+                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QVBoxLayout,
                                QWidget)
 
 from .analysis import MAX_INTERVAL_US, configuration, supported_methods
 from .media import US
-from .motion_formula import FORMULA_REASONS, REFERENCE_MAX_VALUE, REFERENCE_UNITS, MotionReference, motion_formula
+from .motion_formula import (CONDITION_OPERATORS, FORMULA_REASONS, REFERENCE_MAX_VALUE, REFERENCE_UNITS,
+                             MotionCondition, MotionReference, condition_outcome, condition_threshold, motion_formula)
 from .motion_profiles import profile_seed_kind
 from .theme import COLORS
 
@@ -75,6 +76,48 @@ class ReferenceDialog(QDialog):
         return MotionReference(self.label.text().strip(), self.value.value(), self.unit.currentData())
 
 
+class ThresholdDialog(QDialog):
+    def __init__(self, condition, unit, parent):
+        super().__init__(parent)
+        self.setWindowTitle(self.tr("Formula threshold"))
+        self.unit = unit
+        self.removed = False
+        form = QFormLayout(self)
+        self.comparator = QComboBox()
+        for comparator in CONDITION_OPERATORS:
+            self.comparator.addItem(comparator, comparator)
+        self.comparator.setCurrentIndex(self.comparator.findData(condition.comparator if condition else ">="))
+        form.addRow(self.tr("Formula result"), self.comparator)
+        self.limit = QDoubleSpinBox()
+        self.limit.setDecimals(9)
+        self.limit.setRange(-REFERENCE_MAX_VALUE, REFERENCE_MAX_VALUE)
+        if unit is not None and unit != "1":
+            self.limit.setSuffix(f" {unit}")
+        if condition and condition.unit == unit:
+            self.limit.setValue(condition.threshold)
+        form.addRow(self.tr("&Threshold"), self.limit)
+        if unit is None:
+            form.addRow(text_label(self.tr("Enter a valid formula before setting a threshold."), "muted"))
+        elif condition and condition.unit != unit:
+            form.addRow(text_label(self.tr("Enter a new threshold in the formula's current unit."), "muted"))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(unit is not None)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        if condition:
+            buttons.addButton(self.tr("Remove condition"), QDialogButtonBox.ButtonRole.ResetRole).clicked.connect(self.remove)
+        form.addRow(buttons)
+
+    def remove(self):
+        self.removed = True
+        self.accept()
+
+    def selected_condition(self):
+        if self.removed:
+            return None
+        return MotionCondition(self.comparator.currentData(), self.limit.value(), self.unit)
+
+
 class MotionDialog(QDialog):
     def __init__(self, seed: dict, duration_us: int | None, store, parent):
         super().__init__(parent)
@@ -129,6 +172,15 @@ class MotionDialog(QDialog):
         form.addRow(formula_label, formula_row)
         self.formula_status = text_label("", "muted")
         form.addRow("", self.formula_status)
+        self.condition = None
+        self.condition_error = ""
+        condition_row = QHBoxLayout()
+        self.condition_status = text_label("", "muted")
+        condition_row.addWidget(self.condition_status, 1)
+        self.condition_button = QPushButton(self.tr("Set threshold…"))
+        self.condition_button.clicked.connect(self.edit_condition)
+        condition_row.addWidget(self.condition_button)
+        form.addRow(self.tr("Condition"), condition_row)
         actions = QHBoxLayout()
         self.save_new = QPushButton(self.tr("Save as new profile…"))
         self.save_revision = QPushButton(self.tr("Save revision…"))
@@ -174,7 +226,9 @@ class MotionDialog(QDialog):
             self.interval.setValue(profile.interval_us / US)
             self.target.setText(profile.target)
         self.set_reference(profile.reference if profile is not None else None)
+        self.condition = profile.condition if profile is not None else None
         self.formula_entry.setText(profile.formula if profile is not None else "")
+        self.formula_entry.setCursorPosition(0)
         self.update_formula()
 
     def edit_reference(self):
@@ -191,12 +245,21 @@ class MotionDialog(QDialog):
             unit = "" if reference.unit == "1" else f" {reference.unit}"
             self.reference_label.setText(f"{reference.label} · {reference.value:.9g}{unit}")
 
+    def edit_condition(self):
+        dialog = ThresholdDialog(self.condition, self.formula.unit if self.formula else None, self)
+        if dialog.exec():
+            self.condition = dialog.selected_condition()
+            self.update_formula()
+
     def show_formula_help(self):
         box = QMessageBox(QMessageBox.Icon.Information, self.tr("Formula inputs"), self.tr(
             "mean_motion, median_motion, motion_sd (px/frame)\n"
             "mean_rate (px/s)\n"
             "measured_pairs, missing_pairs (counts)\n\n"
             "reference (configured value and unit, when set)\n\n"
+            "Point tracking only: tracked_path and net_displacement (px), "
+            "tracked_mean_speed (px/s), track_coverage (fraction), "
+            "peak_track_acceleration (px/s²)\n\n"
             "Use numbers, parentheses and +, −, *, /.\n"
             "Example: measured_pairs / (measured_pairs + missing_pairs)"), parent=self)
         box.setTextFormat(Qt.TextFormat.PlainText)
@@ -217,6 +280,17 @@ class MotionDialog(QDialog):
                 self.tr("dimensionless") if self.formula.unit == "1" else self.formula.unit)
         self.formula_status.setText(message)
         self.formula_status.setVisible(bool(message))
+        self.condition_error = ""
+        self.condition_button.setEnabled(self.formula is not None or self.condition is not None)
+        if self.condition is None:
+            status = self.tr("Optional · add a formula first") if self.formula is None else self.tr("No threshold")
+        else:
+            try:
+                self.condition.validate_unit(self.formula.unit if self.formula else None)
+            except ValueError as error:
+                self.condition_error = str(error)
+            status = self.condition_error or condition_threshold(self.condition.snapshot())
+        self.condition_status.setText(status)
         self.update_range()
 
     def requested_end(self):
@@ -229,11 +303,12 @@ class MotionDialog(QDialog):
             note += " · " + self.tr("limited by source duration")
         self.range.setText(note)
         valid_target = bool(self.target.text().strip())
-        self.save_new.setEnabled(not self.formula_error and valid_target)
+        ready = not (self.formula_error or self.condition_error)
+        self.save_new.setEnabled(ready and valid_target)
         self.save_revision.setEnabled(
-            not self.formula_error and valid_target and self.profile.currentData() is not None)
+            ready and valid_target and self.profile.currentData() is not None)
         self.box.button(QDialogButtonBox.StandardButton.Ok).setEnabled(
-            not self.formula_error and (self.profile.currentData() is None or valid_target))
+            ready and (self.profile.currentData() is None or valid_target))
 
     def save_profile(self, previous):
         initial = previous.name if previous is not None else ""
@@ -244,7 +319,7 @@ class MotionDialog(QDialog):
             profile = self.store.save_motion_profile(name, self.target.text(), self.seed_kind,
                                                      self.method.currentData(), round(self.interval.value() * US),
                                                      previous, formula=self.formula.expression if self.formula else "",
-                                                     reference=self.reference)
+                                                     reference=self.reference, condition=self.condition)
             self.reload_profiles(profile)
             self.apply_profile()
             self.status.setText(self.tr("Saved {} · revision {}").format(profile.name, profile.revision))
@@ -253,8 +328,8 @@ class MotionDialog(QDialog):
         self.status.show()
 
     def settings_for_run(self) -> tuple[str, dict]:
-        if self.formula_error:
-            raise ValueError(self.formula_error)
+        if error := (self.formula_error or self.condition_error):
+            raise ValueError(error)
         method = self.method.currentData()
         params = configuration(self.seed, method, min(self.requested_end(), self.end_limit))
         profile = self.profile.currentData()
@@ -266,6 +341,8 @@ class MotionDialog(QDialog):
             params["formula"] = self.formula.snapshot()
         if self.reference is not None:
             params["motion_reference"] = self.reference.snapshot()
+        if self.condition is not None:
+            params["motion_condition"] = self.condition.snapshot()
         return method, params
 
 
@@ -320,7 +397,8 @@ class MotionChart(QWidget):
             value = sample[self.key]
             if value is None:
                 drawing = False
-                if sample["status"] != "reference":
+                boundary = self.key == "acceleration_px_s2" and sample["status"] == "ok"
+                if sample["status"] != "reference" and not boundary:
                     painter.setPen(QColor(c["warn"]))
                     painter.drawLine(QPointF(x, plot.bottom()), QPointF(x, plot.bottom() - 5))
                 continue
@@ -368,18 +446,21 @@ class MotionPanel(QWidget):
         self.selector.currentIndexChanged.connect(self.refresh_run)
         self.summary = text_label(self.tr("Run an analysis from a point or region annotation."), "muted")
         self.unit = QComboBox()
-        self.unit.setAccessibleName(self.tr("Motion series units"))
+        self.unit.setAccessibleName(self.tr("Motion chart series"))
         self.unit.addItem("px/frame", "value")
         self.unit.addItem("px/s", "px_per_second")
         self.unit.currentIndexChanged.connect(self.refresh_unit)
         self.chart = MotionChart()
+        self.peaks = QPushButton(self.tr("Jump to peak…"))
+        self.peak_menu = QMenu(self.peaks)
+        self.peaks.setMenu(self.peak_menu)
         self.frame_info = text_label("", "mono")
         self.repeat = QPushButton(self.tr("Repeat run"))
         self.repeat.clicked.connect(self.repeat_requested)
         self.correct = QPushButton(self.tr("Correct tracked point"))
         self.correct.clicked.connect(self.correct_requested)
         for widget in (text_label(self.tr("Run history"), "section"), self.selector, self.summary, self.unit,
-                       self.chart, self.frame_info, self.repeat, self.correct):
+                       self.chart, self.frame_info, self.peaks, self.repeat, self.correct):
             layout.addWidget(widget)
         layout.addStretch(1)
         self.set_runs([])
@@ -425,6 +506,42 @@ class MotionPanel(QWidget):
             text += "\n" + self.tr("Stopped at the 240-pair processing limit.")
         if result.get("timing"):
             text += "\n" + self.tr("Median sampled rate: {:.3g} fps").format(result["timing"]["median_fps"])
+        trajectory = result.get("trajectory")
+        acceleration_count = (trajectory or {}).get("acceleration_samples")
+        for key, caption, available in (
+            ("tracked_path_px", self.tr("Tracked path (px)"), trajectory is not None),
+            ("acceleration_px_s2", self.tr("Apparent acceleration (px/s²)"), bool(acceleration_count)),
+        ):
+            index = self.unit.findData(key)
+            if available and index == -1:
+                self.unit.addItem(caption, key)
+            elif not available and index != -1:
+                self.unit.removeItem(index)
+        if trajectory is not None:
+            text += "\n\n" + self.tr("Tracking covers {:.1%} of sampled time").format(trajectory["coverage"])
+            if trajectory["tracked_path_px"] is not None:
+                text += "\n" + self.tr("Tracked path: {:.3g} px").format(trajectory["tracked_path_px"])
+                text += "\n" + self.tr("Mean / peak speed: {:.3g} / {:.3g} px/s").format(
+                    trajectory["mean_speed_px_s"], trajectory["peak_speed_px_s"])
+                net = trajectory["net_displacement_px"]
+                text += "\n" + (self.tr("Net displacement: {:.3g} px").format(net) if net is not None
+                                else self.tr("Net displacement unavailable for a partial track."))
+            if acceleration_count:
+                text += "\n" + self.tr("Apparent acceleration · Peak {:.3g} px/s² · Estimates: {}").format(
+                    trajectory["peak_acceleration_px_s2"], acceleration_count)
+            elif acceleration_count == 0:
+                text += "\n" + self.tr("Acceleration requires three consecutively tracked frames.")
+        events = (trajectory or {}).get("peak_events", {})
+        self.peak_menu.clear()
+        for kind, caption, key in (
+            ("speed", self.tr("Peak speed · {}"), "px_per_second"),
+            ("acceleration", self.tr("Peak acceleration · {}"), "acceleration_px_s2"),
+        ):
+            if event := events.get(kind):
+                timestamp = event["timestamp_us"]
+                action = self.peak_menu.addAction(caption.format(timecode(timestamp)))
+                action.triggered.connect(lambda checked=False, series=key, at=timestamp: self.jump_to_peak(series, at))
+        self.peaks.setVisible(bool(events))
         if metric := result.get("derived_metric"):
             value = metric["value"]
             if value is None:
@@ -432,6 +549,9 @@ class MotionPanel(QWidget):
             else:
                 unit = "" if metric["unit"] == "1" else f" {metric['unit']}"
                 text += "\n" + self.tr("Formula result · {:.6g}{}").format(value, unit)
+            if condition := metric.get("condition"):
+                text += "\n" + self.tr("Threshold {} · {}").format(condition_threshold(condition),
+                                                                    condition_outcome(condition))
         if run and run["corrections"]:
             text += "\n" + self.tr("Manual corrections: {}").format(len(run["corrections"]))
         profile = run["params"].get("profile") if run else None
@@ -449,7 +569,11 @@ class MotionPanel(QWidget):
 
     def refresh_unit(self, *_):
         self.chart.key = self.unit.currentData()
-        self.chart.update()
+        self.show_frame(self.chart.timestamp)
+
+    def jump_to_peak(self, series, timestamp):
+        self.unit.setCurrentIndex(self.unit.findData(series))
+        self.chart.seek_requested.emit(timestamp)
 
     def show_frame(self, timestamp: int | None):
         self.chart.timestamp = timestamp
@@ -472,6 +596,12 @@ class MotionPanel(QWidget):
                     text += f" · {angle:.1f}°"
                 if sample.get("grid"):
                     text += "\n" + self.tr("Map scale: 0–{:.3g} px/frame").format(max(value * 3, 1))
+            if self.chart.key == "tracked_path_px" and sample.get("tracked_path_px") is not None:
+                text += "\n" + self.tr("Tracked path: {:.3g} px").format(sample["tracked_path_px"])
+            if self.chart.key == "acceleration_px_s2":
+                acceleration = sample.get("acceleration_px_s2")
+                text += "\n" + (self.tr("Apparent acceleration: {:.3g} px/s²").format(acceleration)
+                                if acceleration is not None else self.tr("No acceleration estimate at this frame."))
         else:
             text = self.tr("No sample at this frame") if samples else ""
         self.frame_info.setText(text)

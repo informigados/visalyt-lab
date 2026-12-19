@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Add optional threshold conditions to motion formulas. Each run records the comparison, its unit and the outcome. Unavailable values and runs stopped at the processing limit produce an inconclusive condition result.
+- Show threshold results in the Motion inspector, History and reports, and include them in CSV and JSON exports.
+- Add a tracked-path chart for Lucas–Kanade point runs, with sampled-time coverage, observed path length, net displacement and apparent speed in source pixels. Surface the recorded trajectory in History, reports, exports and formulas.
+- Estimate apparent acceleration from three consecutively tracked frames using the actual timestamps. Record the magnitude and signed components, and show the acceleration chart and peak in the analysis and report.
+- Jump to the peak speed or acceleration frame from the Motion inspector. Reports and exports retain the source frame timestamps that support each peak.
+
 ## 1.0.0
 
 - Local projects and media library with metadata, source verification, and relinking.
