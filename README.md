@@ -6,6 +6,12 @@
 
 Measure and compare images and video in a desktop workspace. Visalyt Lab combines visual analysis, motion tracking, and evidence-based reporting. The core workflow runs offline and requires no AI model, API key, or account.
 
+[![Latest GitHub release](https://img.shields.io/github/v/release/informigados/visalyt-lab?logo=github)](https://github.com/informigados/visalyt-lab/releases/latest)
+[![Windows x64 installer](https://img.shields.io/badge/Installer-Windows%20x64-0078D4)](#-install-on-windows)
+[![Python 3.13 and 3.14](https://img.shields.io/badge/Python-3.13%20%7C%203.14-3776AB?logo=python&logoColor=white)](#-run-from-source)
+[![OpenCV](https://img.shields.io/badge/OpenCV-Computer%20Vision-5C3EE8?logo=opencv&logoColor=white)](https://opencv.org/)
+[![MIT license](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
+
 [Install on Windows](#-install-on-windows) · [Run from source](#-run-from-source) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## 🖥️ Install on Windows
