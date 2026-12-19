@@ -1,6 +1,8 @@
-<img src="src/visalyt/assets/visalyt-icon.svg" width="88" height="88" alt="Visalyt Lab logo">
-
-# Visalyt Lab
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/visalyt/assets/visalyt-logo-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="src/visalyt/assets/visalyt-logo-light.svg">
+  <img src="src/visalyt/assets/visalyt-logo-light.svg" width="360" alt="Visalyt Lab">
+</picture>
 
 Measure and compare images and video in a desktop workspace. Visalyt Lab combines visual analysis, motion tracking, and evidence-based reporting. The core workflow runs offline and requires no AI model, API key, or account.
 
