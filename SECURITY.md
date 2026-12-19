@@ -1,0 +1,19 @@
+# 🛡️ Security policy
+
+## 🔒 Report a vulnerability
+
+Use **Security → Report a vulnerability** when private reporting is available. If the option is unavailable, open an issue asking the maintainers for a private contact channel. Share the technical details through that channel.
+
+Include the Visalyt Lab version or commit, Windows version, affected feature, expected and observed behavior, and likely impact. Provide enough context for the maintainers to investigate. Remove credentials, personal paths, original case media, and project databases.
+
+We use coordinated disclosure. Please give the maintainers time to investigate and prepare a fix before sharing technical details publicly.
+
+## 📦 Supported versions
+
+Report security findings against **1.0.0**, the first public release, and include the exact installed version or source commit. Development builds may differ from the release.
+
+## 💾 Data boundaries
+
+- Classic analysis operates offline. The local library stores project data and references the source files. Library backups include project records. Keep source media separately.
+- Local AI uses a compatible Ollama process on the device. External AI sends the content shown in the approval step to the selected provider. The Windows credential store holds the external API key.
+- Source hashes and run history support integrity checks and review. Follow the data handling and evidence procedures applicable to your work.
