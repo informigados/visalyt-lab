@@ -39,6 +39,7 @@ if ($PackageOnly) {
     }
 } else {
     $assets = Join-Path $repository 'src\visalyt\assets'
+    $translations = Join-Path $repository 'src\visalyt\i18n'
     $entry = Join-Path $PSScriptRoot 'launch.py'
     $icon = Join-Path $assets 'visalyt-icon.ico'
     $versionFile = Join-Path $work 'version-info.txt'
@@ -64,7 +65,7 @@ VSVersionInfo(
         '-m', 'PyInstaller', '--name', 'VisalytLab', '--onedir', '--windowed', '--noupx', '--noconfirm',
         '--distpath', $release, '--workpath', $work, '--specpath', $work, '--icon', $icon,
         '--version-file', $versionFile,
-        '--add-data', "$assets;visalyt/assets", '--collect-data', 'reportlab', '--collect-data', 'docx',
+        '--add-data', "$assets;visalyt/assets", '--add-data', "$translations;visalyt/i18n", '--collect-data', 'reportlab', '--collect-data', 'docx',
         '--hidden-import', 'keyring.backends.Windows'
     )
     $arguments += $entry

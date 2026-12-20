@@ -4,6 +4,7 @@ from PySide6.QtCore import QCoreApplication, QLocale, Qt, Signal
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QVBoxLayout, QWidget)
 
+from .theme import action_icon
 from .motion_formula import FORMULA_REASONS, condition_outcome, condition_threshold
 
 translate = QCoreApplication.translate
@@ -31,11 +32,11 @@ def panel():
     return widget
 
 
-def button(text, primary=False):
+def button(text, primary=False, *, icon):
     widget = QPushButton(text)
     if primary:
         widget.setProperty("role", "primary")
-    return widget
+    return action_icon(widget, icon)
 
 
 def utc_label(timestamp):
@@ -54,7 +55,7 @@ class Dashboard(QWidget):
         layout = column(self, 16)
         header = QHBoxLayout()
         header.addWidget(label(translate("LibraryPages", "Dashboard"), "title"), 1)
-        self.new = button(translate("LibraryPages", "New project"), True)
+        self.new = button(translate("LibraryPages", "New project"), True, icon="plus")
         self.new.clicked.connect(self.new_project)
         header.addWidget(self.new)
         layout.addLayout(header)
@@ -73,9 +74,9 @@ class Dashboard(QWidget):
         self.empty = label(translate("LibraryPages", "Create a project or open an existing one to start an analysis."), "muted", True)
         projects.addWidget(self.empty)
         actions = QHBoxLayout()
-        self.open_button = button(translate("LibraryPages", "Open selected project"))
+        self.open_button = button(translate("LibraryPages", "Open selected project"), icon="folder")
         self.open_button.clicked.connect(lambda: self.open_selected(self.recent.currentItem()))
-        projects_button = button(translate("LibraryPages", "Browse all projects"))
+        projects_button = button(translate("LibraryPages", "Browse all projects"), icon="folder")
         projects_button.clicked.connect(self.show_projects)
         actions.addWidget(self.open_button)
         actions.addWidget(projects_button)
@@ -181,7 +182,7 @@ class History(QWidget):
             self.filter.addItem(title, key)
         self.filter.currentIndexChanged.connect(lambda _: self.refresh_requested.emit())
         header.addWidget(self.filter)
-        refresh = button(translate("LibraryPages", "Refresh"))
+        refresh = button(translate("LibraryPages", "Refresh"), icon="restore")
         refresh.clicked.connect(self.refresh_requested)
         header.addWidget(refresh)
         layout.addLayout(header)
@@ -197,7 +198,7 @@ class History(QWidget):
         self.items.setAccessibleName(translate("LibraryPages", "Project activity"))
         self.items.currentItemChanged.connect(self.set_detail)
         listing.addWidget(self.items, 1)
-        self.more = button(translate("LibraryPages", "Load older activity"))
+        self.more = button(translate("LibraryPages", "Load older activity"), icon="history")
         self.more.clicked.connect(self.more_requested)
         listing.addWidget(self.more, alignment=Qt.AlignmentFlag.AlignLeft)
         split.addWidget(left)
@@ -208,7 +209,7 @@ class History(QWidget):
         self.details.setReadOnly(True)
         self.details.setAccessibleName(translate("LibraryPages", "Recorded operation details"))
         body.addWidget(self.details, 1)
-        self.open_button = button(translate("LibraryPages", "Open source"))
+        self.open_button = button(translate("LibraryPages", "Open source"), icon="workspace")
         self.open_button.clicked.connect(self.open_current)
         body.addWidget(self.open_button, alignment=Qt.AlignmentFlag.AlignLeft)
         split.addWidget(details)

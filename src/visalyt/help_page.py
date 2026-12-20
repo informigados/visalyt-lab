@@ -1,9 +1,10 @@
-from PySide6.QtCore import QCoreApplication, QEvent, Qt, Signal
-from PySide6.QtGui import QKeySequence, QPalette
+from PySide6.QtCore import QCoreApplication, QEvent, QUrl, Qt, Signal
+from PySide6.QtGui import QDesktopServices, QKeySequence, QPalette
 from PySide6.QtWidgets import (QBoxLayout, QComboBox, QFrame, QLabel, QListWidget, QPushButton,
                                QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
-from .theme import glyph
+from .ai_contract import PROVIDER_NAMES, PROVIDER_URLS
+from .theme import action_icon, glyph
 
 translate = QCoreApplication.translate
 
@@ -67,6 +68,17 @@ class HelpPage(QWidget):
         self.steps.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.steps.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         detail.addWidget(self.steps)
+        self.ai_sites = QWidget()
+        sites = QVBoxLayout(self.ai_sites)
+        sites.setContentsMargins(0, 0, 0, 0)
+        for provider, url in PROVIDER_URLS.items():
+            label = (translate("HelpPage", "{} official website") if provider in {"ollama", "lmstudio"}
+                     else translate("HelpPage", "{} API keys")).format(PROVIDER_NAMES[provider])
+            button = action_icon(QPushButton(label), "link")
+            button.setToolTip(url)
+            button.clicked.connect(lambda checked=False, address=url: QDesktopServices.openUrl(QUrl(address)))
+            sites.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
+        detail.addWidget(self.ai_sites)
         self.open_button = QPushButton()
         self.open_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_button.clicked.connect(self._open_section)
@@ -105,11 +117,12 @@ class HelpPage(QWidget):
             blocked = control.blockSignals(True)
             setter(index)
             control.blockSignals(blocked)
-        title, steps, action, _ = self.sections[index]
+        title, steps, action, route = self.sections[index]
         self.heading.setText(title)
         self.steps.setText("\n\n".join(steps))
         self.open_button.setText(action)
         self.open_button.setVisible(bool(action))
+        self.ai_sites.setVisible(route == "ai")
         self._update_icon()
         self.scroll.verticalScrollBar().setValue(0)
 
@@ -133,10 +146,13 @@ class HelpPage(QWidget):
             (translate("HelpPage", "Projects and media"), (
                 translate("HelpPage", "Use Dashboard or Projects to create a project. Select Import media in the Analysis Workspace to add an image or video. Open sample image is available for a first study."),
                 translate("HelpPage", "The Media Library shows source metadata, previews, and hashes. If a source moves, choose Relink source and select the original file. A modified file can be imported separately so its results remain distinct."),
+                translate("HelpPage", "Use Source actions to rename or duplicate a link. Moving a source to Project trash preserves its analysis until permanent deletion. The original media stays on disk."),
             ), translate("HelpPage", "Open Media Library"), "media"),
             (translate("HelpPage", "Measurements and calibration"), (
                 translate("HelpPage", "Choose a point, distance, angle, or region tool in the workspace. Mark the required points in the viewer and review the result in the inspector."),
                 translate("HelpPage", "To measure a physical distance, mark both ends of a known length and calibrate that frame. Use a reference in the same image plane as the object. Review the source units before reporting."),
+                translate("HelpPage", "Enable distance tolerances during calibration to enter the maximum error of the known length and the allowed radius around each marked point, in source pixels. Select a distance in Results to see its range. Reports and CSV or JSON exports include the range or its unavailable status."),
+                translate("HelpPage", "The distance range uses your tolerance inputs. It assumes a shared image plane and excludes perspective error. It has no statistical confidence level."),
             ), translate("HelpPage", "Open Analysis Workspace"), "workspace"),
             (translate("HelpPage", "Motion, profiles, and thresholds"), (
                 translate("HelpPage", "Select a point or a region in a video and open Run motion analysis. Choose point tracking or optical flow, then set the time interval. Use the timeline or chart to inspect the source frames."),
@@ -152,8 +168,13 @@ class HelpPage(QWidget):
                 translate("HelpPage", "Open History to review recorded operations and exports. Check the source, calibration, units, and limitations before sharing a result."),
             ), translate("HelpPage", "Open Reports"), "reports"),
             (translate("HelpPage", "Offline use and optional AI"), (
-                translate("HelpPage", "Classic analysis uses local algorithms. Use Local AI with a supported local Ollama installation, or supply credentials for Cloud AI."),
+                translate("HelpPage", "Classic analysis runs offline. To connect an AI provider, open AI & Models, enable AI assistance, choose Local AI, Cloud AI, or Hybrid, and pick a provider."),
+                translate("HelpPage", "Ollama: open the official website, install Ollama and download a vision model. Enter its local tag in Providers. If Ollama is installed outside its usual paths, select its executable. Test active provider checks the local model."),
+                translate("HelpPage", "LM Studio: install it from its official website, load a vision model, and start the server in Developer. Keep the server on this device and enter its port in Providers (1234 by default). Test active provider lists loaded vision models. If server authentication is enabled, save your LM Studio API token."),
+                translate("HelpPage", "OpenAI and Claude: open the API keys page for your provider, create a developer key, save it in Providers, then test the connection. For Claude, choose a model with vision and structured output. The app stores credentials separately in your system credential store."),
+                translate("HelpPage", "API calls use your developer account and its billing settings. This version connects to OpenAI and Claude with API keys. Account sign-in for inference requires a provider-supported integration."),
                 translate("HelpPage", "Review the content before approving an external request. With Hybrid, the request can include selected classical results. Review AI interpretations alongside the recorded observations."),
+                translate("HelpPage", "The connection test checks the model without sending media. Remove API key clears the saved credential on this device. Use your provider's console to revoke a key."),
             ), translate("HelpPage", "Open AI & Models"), "ai"),
             (translate("HelpPage", "Backups and local data"), (
                 translate("HelpPage", "Open Settings and choose Back up library. Store a separate copy of the original media and exported documents. The library backup saves project records and links to sources."),
@@ -161,6 +182,7 @@ class HelpPage(QWidget):
             ), translate("HelpPage", "Open Settings"), "settings"),
             (translate("HelpPage", "Appearance and task feedback"), (
                 translate("HelpPage", "Choose a light, dark, or system theme in Settings. A window with less space shows a compact navigation bar. Use the button tooltips to identify the icons."),
+                translate("HelpPage", "Use the language menu in the top bar or save your selection in Settings. Built-in translations work offline."),
                 translate("HelpPage", "The task bar shows progress when the operation can measure it. In Settings, preview the four cues for start, progress, completion and failure. Toggle task sounds or animation at any time."),
             ), translate("HelpPage", "Open Settings"), "settings"),
             (translate("HelpPage", "Keyboard shortcuts"), (

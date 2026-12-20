@@ -22,7 +22,18 @@ OPENAI_IMAGE_DETAIL = "low"
 PROMPT_VERSION = "1"
 SCHEMA_VERSION = 1
 CLOUD_MODEL = "gpt-5.4-mini-2026-03-17"
+CLAUDE_MODEL = "claude-sonnet-4-6"
 LOCAL_MODEL = "gemma3:4b"
+LOCAL_PROVIDERS = {"ollama": "Ollama", "lmstudio": "LM Studio"}
+CLOUD_PROVIDERS = {"openai": "OpenAI", "claude": "Claude"}
+PROVIDER_NAMES = LOCAL_PROVIDERS | CLOUD_PROVIDERS
+PROVIDER_URLS = {
+    "ollama": "https://ollama.com/",
+    "lmstudio": "https://lmstudio.ai/",
+    "openai": "https://platform.openai.com/api-keys",
+    "claude": "https://platform.claude.com/keys/api-keys",
+}
+PROVIDER_HOSTS = {"openai": "api.openai.com", "claude": "api.anthropic.com"}
 CLOUD_INPUT_USD_PER_M = 0.75
 CLOUD_CACHED_USD_PER_M = 0.075
 CLOUD_OUTPUT_USD_PER_M = 4.50
@@ -58,17 +69,43 @@ class AIConfig:
     local_executable: Path | None = None
     hybrid_provider: str = "ollama"
     output_tokens: int = DEFAULT_OUTPUT_TOKENS
+    local_provider: str = "ollama"
+    cloud_provider: str = "openai"
+    lmstudio_port: int = 1234
+    lmstudio_model: str = ""
+    claude_model: str = CLAUDE_MODEL
 
     @property
     def provider_id(self) -> str | None:
-        if not self.enabled or self.mode == Mode.CLASSIC:
+        return self.selected_provider if self.enabled else None
+
+    @property
+    def selected_provider(self) -> str | None:
+        if self.mode == Mode.CLASSIC:
             return None
-        return {Mode.LOCAL: "ollama", Mode.CLOUD: "openai", Mode.HYBRID: self.hybrid_provider}[self.mode]
+        provider = {Mode.LOCAL: self.local_provider, Mode.CLOUD: self.cloud_provider,
+                    Mode.HYBRID: self.hybrid_provider}[self.mode]
+        allowed = {Mode.LOCAL: LOCAL_PROVIDERS, Mode.CLOUD: CLOUD_PROVIDERS, Mode.HYBRID: PROVIDER_NAMES}[self.mode]
+        return provider if provider in allowed else None
+
+    @property
+    def external(self) -> bool:
+        return self.provider_id in CLOUD_PROVIDERS
 
     def model(self) -> str:
         provider = self.provider_id
         if provider == "openai":
             return CLOUD_MODEL
+        if provider == "claude":
+            name = self.claude_model.strip()
+            if not re.fullmatch(r"claude-[a-z0-9][a-z0-9.-]{0,116}", name):
+                raise AIError("invalid_model", "Enter a valid Claude model ID.")
+            return name
+        if provider == "lmstudio":
+            name = self.lmstudio_model.strip()
+            if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,191}", name):
+                raise AIError("invalid_model", "Choose a loaded LM Studio vision model.")
+            return name
         if provider == "ollama":
             name = self.local_model.strip()
             if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}", name)
@@ -101,9 +138,13 @@ class AIRequest:
     context_truncated: bool
 
     def manifest(self) -> dict:
-        inference_options = ({"image_detail": OPENAI_IMAGE_DETAIL, "store_response": False}
-                             if self.config.provider_id == "openai"
-                             else {"temperature": 0, "context_tokens": LOCAL_CONTEXT_TOKENS})
+        provider = self.config.provider_id
+        inference_options = {
+            "openai": {"image_detail": OPENAI_IMAGE_DETAIL, "store_response": False},
+            "ollama": {"temperature": 0, "context_tokens": LOCAL_CONTEXT_TOKENS},
+            "lmstudio": {"temperature": 0, "loopback_port": self.config.lmstudio_port},
+            "claude": {"structured_output": True},
+        }[provider]
         return {
             "source_sha256": self.asset.sha256, "frames": [frame.manifest() for frame in self.frames],
             "classical_context": json.loads(self.context_json), "context_truncated": self.context_truncated,
@@ -267,6 +308,10 @@ def reported_usage(data: dict, provider: str) -> dict:
     raw = data.get("usage")
     if not isinstance(raw, dict):
         return {}
+    if provider == "lmstudio":
+        return {"input_tokens": count("prompt_tokens", raw), "output_tokens": count("completion_tokens", raw)}
+    if provider == "claude":
+        return {"input_tokens": count("input_tokens", raw), "output_tokens": count("output_tokens", raw)}
     input_tokens, output_tokens = count("input_tokens", raw), count("output_tokens", raw)
     breakdown = raw.get("input_tokens_details")
     cached = count("cached_tokens", breakdown) if isinstance(breakdown, dict) else None

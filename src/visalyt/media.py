@@ -12,6 +12,7 @@ import av
 from PySide6.QtCore import QFile, QIODevice
 from PySide6.QtGui import QImage, QImageReader
 
+from .localization import translate
 from .domain import Asset
 
 MAX_BYTES = 20 * 1024**3
@@ -56,15 +57,15 @@ def recorded_probe(state, preview, video, image_format):
 
 def dimensions(width: int, height: int):
     if not (0 < width <= 12_000 and 0 < height <= 12_000 and width * height <= MAX_PIXELS):
-        raise ValueError("The media exceeds the supported resolution limit (24 megapixels).")
+        raise ValueError(translate("media", "The media exceeds the supported resolution limit (24 megapixels)."))
 
 
 def source_state(path: Path) -> tuple[int, int, int, int]:
     info = path.stat()
     if not stat.S_ISREG(info.st_mode):
-        raise ValueError("Select a regular media file.")
+        raise ValueError(translate("media", "Select a regular media file."))
     if not 0 < info.st_size <= MAX_BYTES:
-        raise ValueError("The media must be nonempty and at most 20 GiB.")
+        raise ValueError(translate("media", "The media must be nonempty and at most 20 GiB."))
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
@@ -77,10 +78,10 @@ def local_source(path: Path) -> Path:
         drive_type.argtypes = [ctypes.c_wchar_p]
         drive_type.restype = ctypes.c_uint
         if path.drive.startswith("\\\\") or drive_type(path.anchor) == 4:
-            raise ValueError("Copy the media to a local drive before importing it.")
+            raise ValueError(translate("media", "Copy the media to a local drive before importing it."))
         path = path.resolve(strict=True)
         if path.drive.startswith("\\\\") or drive_type(path.anchor) == 4:
-            raise ValueError("Copy the media to a local drive before importing it.")
+            raise ValueError(translate("media", "Copy the media to a local drive before importing it."))
         return path
     return path.resolve(strict=True)
 
@@ -96,7 +97,7 @@ def inspect_header(header: bytes) -> tuple[str | None, str | None]:
         return None, "matroska"
     if header[4:8] in {b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip"}:
         return None, "mov"
-    raise ValueError("Unsupported media. Choose a PNG, JPEG, MP4, MOV, AVI or MKV file.")
+    raise ValueError(translate("media", "Unsupported media. Choose a PNG, JPEG, MP4, MOV, AVI or MKV file."))
 
 
 def fingerprint(path: Path, cancel: Event, progress: Callable[[int], None]) -> str:
@@ -110,14 +111,14 @@ def fingerprint(path: Path, cancel: Event, progress: Callable[[int], None]) -> s
                 raise Cancelled
             consumed += len(block)
             if consumed > current[2]:
-                raise ValueError("The source changed while it was being read.")
+                raise ValueError(translate("media", "The source changed while it was being read."))
             digest.update(block)
             percent = consumed * 100 // current[2]
             if percent != last_percent:
                 progress(percent)
                 last_percent = percent
     if consumed != current[2] or source_state(path) != current:
-        raise ValueError("The source changed while it was being read.")
+        raise ValueError(translate("media", "The source changed while it was being read."))
     return digest.hexdigest()
 
 
@@ -138,7 +139,7 @@ class Video:
             self.stream = next((stream for stream in self.container.streams.video
                                 if not stream.disposition & stream.disposition.attached_pic), None)
             if self.stream is None:
-                raise ValueError("No video stream was found.")
+                raise ValueError(translate("media", "No video stream was found."))
             codec = self.stream.codec_context
             dimensions(codec.width, codec.height)
             codec.thread_count = 2
@@ -156,7 +157,7 @@ class Video:
 
     def timestamp_us(self, frame: av.VideoFrame) -> int:
         if frame.pts is None or not frame.time_base or not self.stream.time_base:
-            raise ValueError("The video frame is missing its presentation timestamp.")
+            raise ValueError(translate("media", "The video frame is missing its presentation timestamp."))
         if self.origin is None:
             self.origin = round(frame.pts * frame.time_base / self.stream.time_base)
         return round((frame.pts * frame.time_base - self.origin * self.stream.time_base) * US)
@@ -178,7 +179,7 @@ class Video:
     def seek_decode(self, target: int):
         base = self.stream.time_base
         if base is None or self.origin is None:
-            raise ValueError("The video stream does not support timestamp seeking.")
+            raise ValueError(translate("media", "The video stream does not support timestamp seeking."))
         self.container.seek(self.origin + int(Fraction(max(0, target), US) / base),
                             stream=self.stream, backward=True)
         self.frames = self.container.decode(self.stream)
@@ -188,7 +189,7 @@ class Video:
         candidate = None
         for index, frame in enumerate(self.frames):
             if index >= MAX_SEEK_FRAMES:
-                raise ValueError("Seek exceeded the decode limit. Try a nearby position.")
+                raise ValueError(translate("media", "Seek exceeded the decode limit. Try a nearby position."))
             timestamp = self.timestamp_us(frame)
             if timestamp >= target:
                 if previous and candidate is not None:
@@ -247,7 +248,7 @@ class MediaReader:
                 dimensions(size.width(), size.height())
                 image = reader.read()
                 if image.isNull():
-                    raise ValueError("The image could not be decoded.")
+                    raise ValueError(translate("media", "The image could not be decoded."))
                 preview = Preview(image, None)
                 kind, codec, duration = "image", image_format, None
             else:
@@ -255,7 +256,7 @@ class MediaReader:
                 self.video = Video(path, video_format)
                 preview = self.video.next()
                 if preview is None:
-                    raise ValueError("The video contains no decodable frames.")
+                    raise ValueError(translate("media", "The video contains no decodable frames."))
                 kind, codec, duration = "video", self.video.stream.codec_context.name, self.video.duration
                 estimated_rate = self.video.stream.average_rate
                 if estimated_rate and estimated_rate > 0:
@@ -263,7 +264,7 @@ class MediaReader:
             if cancel.is_set():
                 raise Cancelled
             if source_state(path) != state:
-                raise ValueError("The source changed while it was being read.")
+                raise ValueError(translate("media", "The source changed while it was being read."))
             self.probe = recorded_probe(state, preview, self.video, image_format)
         except BaseException:
             self.close()
@@ -277,8 +278,8 @@ class MediaReader:
         if self.video is None or self.path is None:
             return None
         if source_state(self.path) != self.state:
-            raise ValueError("The source changed. Reopen the original file or relink it.")
+            raise ValueError(translate("media", "The source changed. Reopen the original file or relink it."))
         result = self.video.next() if target is None else self.video.seek(target, previous)
         if source_state(self.path) != self.state:
-            raise ValueError("The source changed. Reopen the original file or relink it.")
+            raise ValueError(translate("media", "The source changed. Reopen the original file or relink it."))
         return result

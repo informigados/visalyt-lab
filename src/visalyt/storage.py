@@ -9,12 +9,13 @@ from uuid import uuid4
 
 from PySide6.QtCore import QIODevice, QSaveFile
 
+from .localization import translate
 from . import __version__
-from .domain import Asset, Measurement, frame_calibrations, physical_measurement
+from .domain import Asset, Measurement, distance_uncertainty, frame_calibrations, physical_measurement
 from .motion_formula import FORMULA_REASONS, MotionCondition, MotionReference, condition_outcome, condition_threshold
 from .motion_profiles import MotionProfile
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 
 def utc_now() -> str:
@@ -25,11 +26,12 @@ class Store:
     def __init__(self, path: Path):
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        with self.connection() as db:
+        # Rebuilding the source table must preserve its dependent evidence rows.
+        with self.connection(foreign_keys=False) as db:
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
-                raise ValueError("This library requires a newer version of Visalyt Lab.")
+                raise ValueError(translate("storage", "This library requires a newer version of Visalyt Lab."))
             if version == 0:
                 db.execute("""
                     CREATE TABLE project (
@@ -133,15 +135,35 @@ class Store:
                 columns = {column["name"] for column in db.execute("PRAGMA table_info(motion_profile)")}
                 if "condition" not in columns:
                     db.execute("ALTER TABLE motion_profile ADD COLUMN condition TEXT")
+            if version < 11:
+                db.execute("""
+                    CREATE TABLE asset_new (
+                        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+                        path TEXT NOT NULL, sha256 TEXT NOT NULL, kind TEXT NOT NULL, width INTEGER NOT NULL,
+                        height INTEGER NOT NULL, duration_us INTEGER, codec TEXT NOT NULL, average_fps REAL,
+                        title TEXT, trashed_at TEXT, is_copy INTEGER NOT NULL DEFAULT 0 CHECK (is_copy IN (0, 1))
+                    )
+                """)
+                db.execute("""
+                    INSERT INTO asset_new (id, project_id, path, sha256, kind, width, height, duration_us, codec, average_fps)
+                    SELECT id, project_id, path, sha256, kind, width, height, duration_us, codec, average_fps FROM asset
+                """)
+                db.execute("DROP TABLE asset")
+                db.execute("ALTER TABLE asset_new RENAME TO asset")
+                db.execute("CREATE UNIQUE INDEX asset_original ON asset(project_id, path, sha256) WHERE is_copy=0")
+                db.execute("CREATE INDEX asset_library ON asset(project_id, trashed_at)")
+                if db.execute("PRAGMA foreign_key_check").fetchone():
+                    raise ValueError(translate("storage", "The project library contains invalid source references."))
             if version < SCHEMA_VERSION:
                 db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     @contextmanager
-    def connection(self):
+    def connection(self, *, foreign_keys=True):
         db = sqlite3.connect(self.path)
         db.row_factory = sqlite3.Row
         try:
-            db.execute("PRAGMA foreign_keys = ON")
+            if foreign_keys:
+                db.execute("PRAGMA foreign_keys = ON")
             with db:
                 yield db
         finally:
@@ -155,7 +177,7 @@ class Store:
         with self.connection() as db:
             return db.execute(
                 """SELECT project.id, project.name, COALESCE(project_visit.opened_at, project.updated_at) AS recent_at,
-                          (SELECT COUNT(*) FROM asset WHERE asset.project_id = project.id) AS sources
+                          (SELECT COUNT(*) FROM asset WHERE asset.project_id = project.id AND trashed_at IS NULL) AS sources
                    FROM project LEFT JOIN project_visit ON project.id = project_visit.project_id
                    WHERE project.archived = 0 ORDER BY recent_at DESC, project.rowid DESC LIMIT ?""",
                 (limit,),
@@ -182,31 +204,69 @@ class Store:
         with self.connection() as db:
             db.execute("DELETE FROM project WHERE id=?", (project_id,))
 
-    def assets(self, project_id: str) -> list[Asset]:
+    def assets(self, project_id: str, *, trashed=False) -> list[Asset]:
         with self.connection() as db:
-            return [self._asset(row) for row in db.execute("SELECT * FROM asset WHERE project_id=? ORDER BY rowid",
-                                                           (project_id,))]
+            return [self._asset(row) for row in db.execute(
+                "SELECT * FROM asset WHERE project_id=? AND (trashed_at IS NOT NULL)=? ORDER BY rowid",
+                (project_id, trashed))]
+
+    def source_paths(self) -> list[Path]:
+        with self.connection() as db:
+            return [Path(row[0]) for row in db.execute("SELECT DISTINCT path FROM asset")]
 
     @staticmethod
     def _asset(row: sqlite3.Row) -> Asset:
         values = dict(row)
         values["path"] = Path(values["path"])
+        values["is_copy"] = bool(values["is_copy"])
         return Asset(**values)
 
     def add_asset(self, asset: Asset, probe: dict | None = None) -> Asset:
         with self.connection() as db:
             db.execute(
-                """INSERT INTO asset VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(project_id, path, sha256) DO UPDATE SET average_fps=excluded.average_fps""",
+                """INSERT INTO asset (id, project_id, path, sha256, kind, width, height, duration_us, codec, average_fps)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(project_id, path, sha256) WHERE is_copy=0
+                   DO UPDATE SET average_fps=excluded.average_fps""",
                 (asset.id, asset.project_id, str(asset.path), asset.sha256, asset.kind, asset.width,
                  asset.height, asset.duration_us, asset.codec, asset.average_fps),
             )
             db.execute("UPDATE project SET updated_at=? WHERE id=?", (utc_now(), asset.project_id))
-            row = db.execute("SELECT * FROM asset WHERE project_id=? AND path=? AND sha256=?",
+            row = db.execute("SELECT * FROM asset WHERE project_id=? AND path=? AND sha256=? AND is_copy=0",
                              (asset.project_id, str(asset.path), asset.sha256)).fetchone()
             saved = self._asset(row)
+            if saved.trashed_at:
+                raise ValueError(translate("storage", "This source is in the project trash. Restore it from the Media Library."))
             self._record_probe(db, saved.id, probe)
             return saved
+
+    def duplicate_asset(self, asset_id: str, title: str) -> Asset:
+        duplicate_id = str(uuid4())
+        with self.connection() as db:
+            result = db.execute("""
+                INSERT INTO asset (id, project_id, path, sha256, kind, width, height, duration_us, codec, average_fps,
+                                   title, is_copy)
+                SELECT ?, project_id, path, sha256, kind, width, height, duration_us, codec, average_fps, ?, 1
+                FROM asset WHERE id=? AND trashed_at IS NULL
+            """, (duplicate_id, title, asset_id))
+            if result.rowcount != 1:
+                raise ValueError(translate("storage", "The source is no longer available."))
+            db.execute("INSERT INTO asset_probe SELECT ?, details, verified_at FROM asset_probe WHERE asset_id=?",
+                       (duplicate_id, asset_id))
+            return self._asset(db.execute("SELECT * FROM asset WHERE id=?", (duplicate_id,)).fetchone())
+
+    def rename_asset(self, asset_id: str, title: str):
+        with self.connection() as db:
+            db.execute("UPDATE asset SET title=? WHERE id=? AND trashed_at IS NULL", (title or None, asset_id))
+
+    def set_asset_trashed(self, asset_id: str, trashed: bool):
+        with self.connection() as db:
+            db.execute("UPDATE asset SET trashed_at=? WHERE id=? AND (trashed_at IS NULL)=?",
+                       (utc_now() if trashed else None, asset_id, trashed))
+
+    def delete_trashed_asset(self, asset_id: str):
+        with self.connection() as db:
+            db.execute("DELETE FROM asset WHERE id=? AND trashed_at IS NOT NULL", (asset_id,))
 
     def relink(self, asset: Asset, path: Path):
         with self.connection() as db:
@@ -218,13 +278,13 @@ class Store:
 
     def update_verified_source(self, existing: Asset, verified: Asset, probe: dict | None, relink: bool) -> Asset:
         if verified.sha256 != existing.sha256 or verified.project_id != existing.project_id:
-            raise ValueError("The verified file does not match the recorded source.")
+            raise ValueError(translate("storage", "The verified file does not match the recorded source."))
         with self.connection() as db:
             path = verified.path if relink else existing.path
             result = db.execute("UPDATE asset SET path=?, average_fps=? WHERE id=? AND project_id=? AND sha256=?",
                                 (str(path), verified.average_fps, existing.id, existing.project_id, existing.sha256))
             if result.rowcount != 1:
-                raise ValueError("The recorded source is no longer in this project.")
+                raise ValueError(translate("storage", "The recorded source is no longer in this project."))
             self._record_probe(db, existing.id, probe)
             return self._asset(db.execute("SELECT * FROM asset WHERE id=?", (existing.id,)).fetchone())
 
@@ -325,7 +385,7 @@ class Store:
             if previous:
                 row = db.execute("SELECT MAX(revision) FROM motion_profile WHERE id=?", (previous.id,)).fetchone()
                 if row[0] != previous.revision:
-                    raise ValueError("This profile changed. Reopen the analysis dialog and try again.")
+                    raise ValueError(translate("storage", "This profile changed. Reopen the analysis dialog and try again."))
             profile = MotionProfile(previous.id if previous else str(uuid4()),
                                     previous.revision + 1 if previous else 1,
                                     name.strip(), target.strip(), seed_kind, method, interval_us, formula.strip(),
@@ -381,7 +441,7 @@ class Store:
 
         if (not 0 < len(image) <= MAX_EVIDENCE_BYTES or not image.startswith(b"\xff\xd8\xff")
                 or not 0 < min(width, height) <= max(width, height) <= MAX_EVIDENCE_EDGE):
-            raise ValueError("The annotated frame exceeds the evidence limits.")
+            raise ValueError(translate("storage", "The annotated frame exceeds the evidence limits."))
         sha256 = hashlib.sha256(image).hexdigest()
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -394,7 +454,7 @@ class Store:
                 return duplicate["id"]
             count = db.execute("SELECT COUNT(*) FROM report_evidence WHERE asset_id=?", (asset_id,)).fetchone()[0]
             if count >= MAX_EVIDENCE:
-                raise ValueError("This source has reached the report evidence limit. Remove a frame first.")
+                raise ValueError(translate("storage", "This source has reached the report evidence limit. Remove a frame first."))
             evidence_id = str(uuid4())
             db.execute("INSERT INTO report_evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (evidence_id, asset_id, timestamp_us, utc_now(), width, height, sha256, image,
@@ -509,7 +569,7 @@ class Store:
             ).fetchone()
             if run is None or not any(sample["timestamp_us"] == timestamp_us
                                       for sample in json.loads(run["result"])["samples"]):
-                raise ValueError("Select a sampled frame from a completed point tracking run.")
+                raise ValueError(translate("storage", "Select a sampled frame from a completed point tracking run."))
             corrections = json.loads(run["corrections"])
             corrections.append({"id": str(uuid4()), "timestamp_us": timestamp_us,
                                 "point": point, "created_at": utc_now()})
@@ -528,7 +588,7 @@ class Store:
 
 def export_results(path: Path, asset: Asset, rows: list[dict], kind: str, runs: list[dict] | None = None):
     if path.resolve() == asset.path.resolve() or (path.exists() and path.samefile(asset.path)):
-        raise ValueError("Select a destination other than the original media file.")
+        raise ValueError(translate("storage", "Select a destination other than the original media file."))
     write_atomic(path, results_bytes(asset, rows, kind, runs))
 
 
@@ -538,16 +598,25 @@ def results_bytes(asset: Asset, rows: list[dict], kind: str, runs: list[dict] | 
     method = "Manual 2D geometry in source image coordinates"
     calibrations = frame_calibrations(rows)
     physical = {row["id"]: physical_measurement(row, calibrations.get(row["timestamp_us"])) for row in rows}
+    uncertainty = {
+        row["id"]: distance_uncertainty(row, calibrations.get(row["timestamp_us"]))
+        for row in rows if row["kind"] == "distance"
+    }
     runs = runs or []
     if kind == "csv":
         stream = StringIO(newline="")
         fields = ["record_type", "id", "run_id", "sha256", "timestamp_us", "method", "kind", "status",
                   "value", "unit", "physical_value", "physical_unit", "calibration_id", "points",
-                  "notes", "px_per_second", "created_at", "version"]
+                  "notes", "px_per_second", "created_at", "version", "uncertainty_status", "uncertainty_method",
+                  "physical_lower_bound", "physical_upper_bound", "reference_length_tolerance", "point_radius_px"]
         writer = csv.DictWriter(stream, fields, extrasaction="ignore")
         writer.writeheader()
         for row in rows:
             calibrated = physical[row["id"]]
+            bounds = uncertainty.get(row["id"], {})
+            calibration_tolerances = row["details"].get("distance_tolerances", {}) if row["kind"] == "calibration" else {}
+            if not isinstance(calibration_tolerances, dict):
+                calibration_tolerances = {}
             note = row["details"].get("text", "")
             if note.lstrip().startswith(("=", "+", "-", "@")) or note.startswith(("\t", "\r", "\n")):
                 note = "'" + note
@@ -556,7 +625,15 @@ def results_bytes(asset: Asset, rows: list[dict], kind: str, runs: list[dict] | 
                                    "points": json.dumps(row["points"]), "notes": note,
                                    "physical_value": calibrated["value"] if calibrated else None,
                                    "physical_unit": calibrated["unit"] if calibrated else None,
-                                   "calibration_id": calibrated["calibration_id"] if calibrated else None})
+                                   "calibration_id": calibrated["calibration_id"] if calibrated else None,
+                                   "uncertainty_status": bounds.get("status"),
+                                   "uncertainty_method": bounds.get("method"),
+                                   "physical_lower_bound": bounds.get("lower"),
+                                   "physical_upper_bound": bounds.get("upper"),
+                                   "reference_length_tolerance": bounds.get("reference_length_tolerance",
+                                                                             calibration_tolerances.get("reference_length")),
+                                   "point_radius_px": bounds.get("point_radius_px",
+                                                                 calibration_tolerances.get("point_radius_px"))})
         for run in runs:
             common = {"run_id": run["id"], "sha256": asset.sha256, "method": run["method"],
                       "created_at": run["started_at"], "version": run["version"]}
@@ -620,9 +697,11 @@ def results_bytes(asset: Asset, rows: list[dict], kind: str, runs: list[dict] | 
                                             "duration_us": asset.duration_us, "average_fps": asset.average_fps},
             "method": method,
             "limitations": ("Physical scale assumes a shared plane on the calibrated frame. "
+                            "Distance tolerance ranges propagate the recorded maximum errors and exclude perspective error. "
                             "Motion is apparent 2D displacement and can include camera movement."),
             "measurements": rows,
             "physical_measurements": {key: value for key, value in physical.items() if value is not None},
+            "distance_uncertainty": uncertainty,
             "analysis_runs": runs,
         }, indent=2, ensure_ascii=False).encode("utf-8")
     return payload
@@ -645,6 +724,6 @@ def save_png(path: Path, image):
         raise OSError(output.errorString())
     if not image.save(output, "PNG"):
         output.cancelWriting()
-        raise OSError("The annotated frame could not be written as a PNG.")
+        raise OSError(translate("storage", "The annotated frame could not be written as a PNG."))
     if not output.commit():
         raise OSError(output.errorString())

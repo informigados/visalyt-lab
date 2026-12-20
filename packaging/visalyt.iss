@@ -28,9 +28,20 @@ SetupIconFile=..\src\visalyt\assets\visalyt-icon.ico
 CloseApplications=yes
 RestartApplications=no
 WizardStyle=modern
+ShowLanguageDialog=yes
+LanguageDetectionMethod=uilanguage
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[Registry]
+Root: HKCU; Subkey: "Software\INformigados\Visalyt Lab\locale"; ValueType: string; ValueName: "installer"; ValueData: "en_US"; Flags: uninsdeletevalue; Languages: english
+Root: HKCU; Subkey: "Software\INformigados\Visalyt Lab\locale"; ValueType: string; ValueName: "installer"; ValueData: "pt_BR"; Flags: uninsdeletevalue; Languages: brazilianportuguese
+Root: HKCU; Subkey: "Software\INformigados\Visalyt Lab\locale"; ValueType: string; ValueName: "installer"; ValueData: "pt_PT"; Flags: uninsdeletevalue; Languages: portuguese
+Root: HKCU; Subkey: "Software\INformigados\Visalyt Lab\locale"; ValueType: string; ValueName: "installer"; ValueData: "es_ES"; Flags: uninsdeletevalue; Languages: spanish
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"

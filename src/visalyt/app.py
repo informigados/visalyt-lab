@@ -7,7 +7,7 @@ from time import monotonic
 
 import av
 from PySide6.QtCore import (QCoreApplication, QLocale, QLockFile, QObject, QRunnable, QSettings, QSize, QStandardPaths,
-                            QPropertyAnimation, Qt, QThreadPool, QTimer, QTranslator, Signal, Slot)
+                            QPropertyAnimation, Qt, QThreadPool, QTimer, Signal, Slot)
 from PySide6.QtGui import QFont, QFontDatabase, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QDialogButtonBox,
@@ -21,9 +21,11 @@ from .ai_workflow import AIWorkflow
 from .analysis import calculate_motion, measure_sharpness, supported_methods
 from .compare_ui import ComparePage, blend, open_pair, pixel_difference
 from .diagnostics import fault_log
-from .domain import Asset, LENGTH_UNITS, Measurement, calibrate, frame_calibrations, measure, physical_measurement
+from .domain import (Asset, LENGTH_UNITS, Measurement, calibrate, distance_uncertainty, frame_calibrations,
+                     measure, physical_measurement)
 from .help_page import HelpPage
 from .library_pages import Dashboard, History, utc_label
+from .localization import LANGUAGES, install_language, preference, system_language
 from .media import Cancelled, MediaReader, Preview, SourceContentChanged, local_source, source_state
 from .motion_ui import MotionDialog, MotionPanel
 from .preview_cache import PreviewCache
@@ -108,6 +110,7 @@ class Window(QMainWindow):
         self.pool.setMaxThreadCount(1)
         self.task = None
         self.closing = False
+        self.reload_page = None
         self.project_id = None
         self.asset: Asset | None = None
         self.preview: Preview | None = None
@@ -151,7 +154,7 @@ class Window(QMainWindow):
         self.history.open_source.connect(self.open_history_source)
         self.build()
         self.set_theme(self.theme)
-        QApplication.styleHints().colorSchemeChanged.connect(lambda _: self.set_theme(self.theme))
+        QApplication.styleHints().colorSchemeChanged.connect(self.system_theme_changed)
         for sequence, action in (
             ("Ctrl+O", self.import_media), ("Ctrl+N", self.create_project), ("Ctrl+1", lambda: self.show_page("workspace")),
             ("Ctrl+2", lambda: self.show_page("projects")), ("Ctrl+3", lambda: self.show_page("media")),
@@ -202,7 +205,21 @@ class Window(QMainWindow):
         bar.addStretch()
         self.network_status = label(translate("Workspace", "●  Offline"), "accent")
         bar.addWidget(self.network_status)
-        self.theme_picker = self.theme_combo()
+        self.language_button = self.button(translate("Workspace", "Interface language"), lambda: None,
+                                           icon="language", role="tool", icon_only=True)
+        menu = QMenu(self.language_button)
+        current = preference(self.settings)
+        for value, title in self.language_options():
+            option = menu.addAction(title)
+            option.setCheckable(True)
+            option.setChecked(value == current)
+            option.triggered.connect(lambda checked=False, code=value: self.change_language(code))
+        self.language_button.setMenu(menu)
+        current_code = system_language() if current == "system" else current
+        self.language_button.setToolTip(f"{self.language_button.accessibleName()} · {LANGUAGES[current_code][0]}")
+        bar.addWidget(self.language_button)
+        self.theme_picker = self.button(translate("Workspace", "Appearance theme"), self.toggle_theme,
+                                        role="tool", icon_only=True)
         bar.addWidget(self.theme_picker)
         self.corner_mark = QLabel()
         self.corner_mark.setPixmap(QIcon(str(ASSETS / "visalyt-icon.svg")).pixmap(QSize(27, 27)))
@@ -282,7 +299,7 @@ class Window(QMainWindow):
         self.progress.setFixedSize(116, 15)
         self.progress.hide()
         status.addWidget(self.progress)
-        self.cancel = self.button(translate("Workspace", "Cancel"), self.cancel_task, role="tool")
+        self.cancel = self.button(translate("Workspace", "Cancel"), self.cancel_task, icon="minus", role="tool")
         self.cancel.hide()
         status.addWidget(self.cancel)
         shell.addWidget(footer)
@@ -290,10 +307,40 @@ class Window(QMainWindow):
     def theme_combo(self):
         selector = QComboBox()
         selector.setAccessibleName(translate("Workspace", "Appearance theme"))
-        for value, name in [("system", translate("Workspace", "System theme")), ("light", translate("Workspace", "Light mode")), ("dark", translate("Workspace", "Dark mode"))]:
+        for value, name in (("system", translate("Workspace", "System theme")),
+                            ("light", translate("Workspace", "Light theme")),
+                            ("dark", translate("Workspace", "Dark theme"))):
             selector.addItem(name, value)
         selector.activated.connect(lambda index: self.set_theme(selector.itemData(index)))
         return selector
+
+    @staticmethod
+    def language_options():
+        return [("system", translate("Workspace", "System language"))] + [
+            (value, name) for value, (_, name) in LANGUAGES.items()]
+
+    def change_language(self, value):
+        current = preference(self.settings)
+        if value != current and self.task is None and self.reports.flush():
+            self.pause()
+            self.settings.setValue("locale/language", value)
+            self.settings.sync()
+            if self.settings.status() == QSettings.Status.NoError:
+                self.reload_page = (self.page_name, self.saveGeometry())
+                self.close()
+                return
+            self.settings.setValue("locale/language", current)
+            self.error(OSError(translate("Workspace", "The language preference could not be saved.")))
+        self.settings_language.setCurrentIndex(self.settings_language.findData(current))
+        for action, (code, _) in zip(self.language_button.menu().actions(), self.language_options(), strict=True):
+            action.setChecked(code == current)
+
+    def toggle_theme(self):
+        self.set_theme("light" if self.colors is COLORS["dark"] else "dark")
+
+    def system_theme_changed(self, _scheme):
+        if self.theme == "system":
+            self.set_theme("system")
 
     def build_workspace(self):
         page = QWidget()
@@ -375,7 +422,7 @@ class Window(QMainWindow):
         empty_box.addWidget(label(translate("Workspace", "Open local media"), "emptyTitle"), alignment=align)
         empty_box.addWidget(label(translate("Workspace", "PNG, JPEG, MP4, MOV, AVI or MKV"), "muted"), alignment=align)
         self.empty_import = self.button(translate("Workspace", "Choose file"), self.import_media, icon="plus", role="primary")
-        self.sample_button = self.button(translate("Workspace", "Open sample image"), self.open_sample)
+        self.sample_button = self.button(translate("Workspace", "Open sample image"), self.open_sample, icon="media")
         empty_box.addSpacing(7)
         empty_box.addWidget(self.empty_import, alignment=align)
         empty_box.addWidget(self.sample_button, alignment=align)
@@ -407,7 +454,7 @@ class Window(QMainWindow):
         self.zoom_in = self.button(translate("Workspace", "Zoom in"), lambda: self.canvas.zoom_by(1.25), icon="plus",
                                    role="tool", icon_only=True)
         self.fit_button = self.button(translate("Workspace", "Fit to view"), self.canvas.fit, icon="fit", role="tool", icon_only=True)
-        self.zoom_label = label("Fit", "mono")
+        self.zoom_label = label(translate("Workspace", "Fit"), "mono")
         for widget in (self.zoom_out, self.zoom_label, self.zoom_in, self.fit_button):
             controls.addWidget(widget)
         layout.addWidget(transport)
@@ -454,8 +501,12 @@ class Window(QMainWindow):
         for pane in (self.compare.left, self.compare.right):
             pane.canvas.colors = self.colors
             pane.canvas.update()
-        for selector in (self.theme_picker, self.settings_theme):
-            selector.setCurrentIndex(selector.findData(mode))
+        self.settings_theme.setCurrentIndex(self.settings_theme.findData(mode))
+        self.theme_picker.setIcon(glyph("theme" if actual == "dark" else "moon", self.colors["muted"]))
+        theme_action = (translate("Workspace", "Switch to light theme") if actual == "dark"
+                        else translate("Workspace", "Switch to dark theme"))
+        self.theme_picker.setAccessibleName(theme_action)
+        self.theme_picker.setToolTip(theme_action)
         for button, icon in self.icons:
             color = self.colors["inverse" if button.property("role") == "primary" else "muted"]
             button.setIcon(glyph(icon, color))
@@ -483,6 +534,7 @@ class Window(QMainWindow):
         if self.pages.currentWidget() is self.reports.page and name != "reports":
             self.reports.flush()
         self.pages.setCurrentWidget(self.page_map[name])
+        self.page_name = name
         button, title = self.nav_buttons[name]
         button.setChecked(True)
         self.breadcrumb.setText(title)
@@ -539,6 +591,8 @@ class Window(QMainWindow):
         asset = next((asset for asset in self.assets if asset.id == asset_id), None)
         if asset and self.task is None:
             self.open_asset(asset)
+        elif self.task is None:
+            self.message(translate("Workspace", "This source is in the project trash. Restore it from the Media Library."))
 
     def error(self, error):
         if isinstance(error, FileNotFoundError):
@@ -667,20 +721,33 @@ class Window(QMainWindow):
         except sqlite3.Error as error:
             self.error(error)
 
-    def refresh_media(self):
+    def selected_media(self):
+        item = self.media_list.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
+    def refresh_media(self, *, select_id=None):
+        selection = self.selected_media() or self.asset
+        select_id = select_id or (selection.id if selection else None)
         self.media_list.clear()
         self.assets = self.store.assets(self.project_id) if self.project_id else []
+        if self.asset:
+            self.asset = next((entry for entry in self.assets if entry.id == self.asset.id), self.asset)
+            self.file_label.setText(self.asset.display_name)
+            self.file_label.setToolTip(str(self.asset.path))
+        trash_view = self.media_filter.currentData()
+        entries = self.store.assets(self.project_id, trashed=True) if trash_view and self.project_id else self.assets
         project = self.projects.get(self.project_id)
         self.project_title.setText(project["name"] if project else translate("Workspace", "Untitled workspace"))
         self.project_title.setToolTip(self.project_title.text())
         self.media_project.setText(project["name"] if project else translate("Workspace", "No project selected"))
         self.project_detail.setText(translate("Workspace", "Media files: {} · Local project").format(len(self.assets))
                                     if project else translate("Workspace", "Open a local image or video to begin."))
-        for asset in self.assets:
-            item = QListWidgetItem(f"{asset.path.name}   ·   {asset.width} × {asset.height}   ·   {asset.codec.upper()}")
+        for asset in entries:
+            item = QListWidgetItem(f"{asset.display_name}   ·   {asset.width} × {asset.height}   ·   {asset.codec.upper()}")
+            item.setToolTip(str(asset.path))
             item.setData(Qt.ItemDataRole.UserRole, asset)
             self.media_list.addItem(item)
-            if self.asset and asset.id == self.asset.id:
+            if asset.id == select_id:
                 self.media_list.setCurrentItem(item)
         self.show_media_info(self.media_list.currentItem())
         self.compare.set_assets(self.assets)
@@ -692,13 +759,20 @@ class Window(QMainWindow):
             self.refresh_dashboard()
 
     def show_media_info(self, item, *_):
+        self.update_media_actions()
         self.media_preview.set_image(None, reset=True)
         self.media_preview.hide()
         if not item:
-            self.media_status.setText(translate("Workspace", "Import or select a source to view its details."))
+            self.media_status.setText(translate("Workspace", "No source selected in the project trash.")
+                                      if self.media_filter.currentData() else
+                                      translate("Workspace", "Import or select a source to view its details."))
             self.media_info.clear()
             return
         asset = item.data(Qt.ItemDataRole.UserRole)
+        if asset.trashed_at:
+            self.media_status.setText(translate("Workspace", "Moved to trash on {}").format(utc_label(asset.trashed_at)))
+            self.media_info.setPlainText(f"{asset.display_name}\n\n{asset.path}\n\nSHA-256\n{asset.sha256}")
+            return
         probe = self.store.asset_probe(asset.id)
         thumbnail = self.preview_cache.get(asset.sha256)
         if thumbnail is not None:
@@ -766,21 +840,78 @@ class Window(QMainWindow):
             self.error(error)
 
     def open_media_item(self):
-        item = self.media_list.currentItem()
-        if item and self.task is None:
-            self.open_asset(item.data(Qt.ItemDataRole.UserRole))
+        asset = self.selected_media()
+        if asset and not asset.trashed_at and self.task is None:
+            self.open_asset(asset)
 
     def open_asset(self, asset: Asset):
         self.open_path(asset.path, asset)
 
     def relink_media(self):
-        item = self.media_list.currentItem()
-        if not item or self.task is not None:
+        asset = self.selected_media()
+        if not asset or asset.trashed_at or self.task is not None:
             return
         self.pause()
         path = self.choose_media()
         if path:
-            self.open_path(path, item.data(Qt.ItemDataRole.UserRole), relink=True)
+            self.open_path(path, asset, relink=True)
+
+    def edit_media(self, duplicate=False):
+        asset = self.selected_media()
+        if not asset or asset.trashed_at or self.task is not None:
+            return
+        heading = (translate("Workspace", "Duplicate source link") if duplicate
+                   else translate("Workspace", "Rename source"))
+        default = translate("Workspace", "{} (copy)").format(asset.display_name) if duplicate else asset.display_name
+        title, accepted = QInputDialog.getText(self, heading, translate("Workspace", "Name in the Media Library"),
+                                               text=default)
+        if not accepted or not title.strip():
+            return
+        try:
+            if duplicate:
+                copy = self.store.duplicate_asset(asset.id, title.strip())
+                self.refresh_media(select_id=copy.id)
+                self.message(translate("Workspace", "Source link duplicated. The copy starts with an empty analysis history."))
+            else:
+                self.store.rename_asset(asset.id, title.strip())
+                self.refresh_media(select_id=asset.id)
+        except (sqlite3.Error, ValueError) as error:
+            self.error(error)
+
+    def copy_source_path(self):
+        asset = self.selected_media()
+        if asset:
+            QApplication.clipboard().setText(str(asset.path))
+            self.message(translate("Workspace", "Source path copied"))
+
+    def manage_media_trash(self, *, permanent=False):
+        asset = self.selected_media()
+        if not asset or self.task is not None or (permanent and not asset.trashed_at):
+            return
+        if permanent:
+            prompt = QMessageBox.question(
+                self, translate("Workspace", "Permanently delete source record"),
+                translate("Workspace", "Delete “{}” and its measurements, analyses and saved report data from this project? "
+                          "The original media file and exported files stay on disk.").format(asset.display_name),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+            )
+            if prompt != QMessageBox.StandardButton.Yes:
+                return
+        if not self.reports.flush():
+            return
+        try:
+            if permanent:
+                self.store.delete_trashed_asset(asset.id)
+            else:
+                self.store.set_asset_trashed(asset.id, not asset.trashed_at)
+            if self.asset and self.asset.id == asset.id:
+                self.clear_view()
+            self.refresh_media()
+            self.message(translate("Workspace", "Source record deleted") if permanent else
+                         translate("Workspace", "Source restored") if asset.trashed_at else
+                         translate("Workspace", "Source moved to project trash"))
+        except (sqlite3.Error, OSError, ValueError) as error:
+            self.error(error)
 
     def open_path(self, path: Path, existing: Asset | None = None, relink=False):
         self.clear_view()
@@ -1001,8 +1132,8 @@ class Window(QMainWindow):
     def update_view(self):
         asset = self.asset
         self.empty.setVisible(self.preview is None)
-        self.file_label.setText(asset.path.name if asset else translate("Workspace", "Media viewer"))
-        self.file_label.setToolTip(asset.path.name if asset else "")
+        self.file_label.setText(asset.display_name if asset else translate("Workspace", "Media viewer"))
+        self.file_label.setToolTip(str(asset.path) if asset else "")
         image = self.preview.image if self.preview else None
         self.file_info.setText(f"{image.width()} × {image.height()}  ·  {asset.codec.upper()}" if image and asset else "")
         self.timeline.setVisible(bool(asset and asset.kind == "video"))
@@ -1031,6 +1162,10 @@ class Window(QMainWindow):
 
     def update_controls(self):
         ready = self.task is None
+        self.language_button.setEnabled(ready)
+        if hasattr(self, "language_save"):
+            self.language_save.setEnabled(ready)
+        self.update_media_actions()
         media = self.preview is not None
         self.canvas.editable = ready and not self.playing
         video = self.asset is not None and self.asset.kind == "video" and media
@@ -1145,9 +1280,10 @@ class Window(QMainWindow):
         self.calibrations = frame_calibrations(self.measurements)
 
     def ask_calibration(self, points):
-        measure("distance", points)
+        reference_px = measure("distance", points).value
         dialog = QDialog(self)
         dialog.setWindowTitle(translate("Workspace", "Calibrate this frame"))
+        dialog.setMinimumWidth(420)
         form = QFormLayout(dialog)
         form.addRow(wrap(translate("Workspace", "Use a known length in the same plane as the object you are measuring.")))
         length = QDoubleSpinBox()
@@ -1158,11 +1294,48 @@ class Window(QMainWindow):
         unit.addItems(LENGTH_UNITS)
         form.addRow(translate("Workspace", "&Known length"), length)
         form.addRow(translate("Workspace", "&Unit"), unit)
+        include_tolerances = QCheckBox(translate("Workspace", "Include distance tolerances"))
+        form.addRow(include_tolerances)
+        reference_tolerance = QDoubleSpinBox()
+        reference_tolerance.setDecimals(6)
+        reference_tolerance.setRange(0, 1e9)
+        point_tolerance = QDoubleSpinBox()
+        point_tolerance.setDecimals(3)
+        point_tolerance.setRange(0, max(1, reference_px))
+        point_tolerance.setSuffix(" px")
+        for control in (reference_tolerance, point_tolerance):
+            control.setEnabled(False)
+            include_tolerances.toggled.connect(control.setEnabled)
+        form.addRow(translate("Workspace", "Length tolerance in chosen unit"), reference_tolerance)
+        form.addRow(translate("Workspace", "Tolerance per marked point"), point_tolerance)
+        explanation = wrap(translate("Workspace", "Set the maximum length error and the radius around each marked point "
+                                                    "on this frame. The range assumes a shared plane."))
+        explanation.hide()
+        include_tolerances.toggled.connect(explanation.setVisible)
+        form.addRow(explanation)
+        error_label = wrap("", "warn")
+        error_label.hide()
+        form.addRow(error_label)
+        result = None
+
+        def apply_calibration():
+            nonlocal result
+            try:
+                enabled = include_tolerances.isChecked()
+                result = calibrate(points, length.value(), unit.currentText(),
+                                   reference_tolerance=reference_tolerance.value() if enabled else None,
+                                   point_tolerance_px=point_tolerance.value() if enabled else None)
+            except ValueError as error:
+                error_label.setText(str(error))
+                error_label.show()
+                return
+            dialog.accept()
+
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(dialog.accept)
+        buttons.accepted.connect(apply_calibration)
         buttons.rejected.connect(dialog.reject)
         form.addRow(buttons)
-        return calibrate(points, length.value(), unit.currentText()) if dialog.exec() else None
+        return result if dialog.exec() else None
 
     def selected_annotation(self):
         item = self.results.currentItem()
@@ -1171,10 +1344,29 @@ class Window(QMainWindow):
         return None
 
     def annotation_selected(self, *_):
-        record = self.selected_annotation()
+        item = self.results.currentItem()
+        record = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+        headline_item = item if item is not None else self.results.item(self.results.count() - 1)
+        self.latest.setText(headline_item.data(Qt.ItemDataRole.UserRole + 1) if headline_item else "—")
         note = record["details"].get("text", "") if record else ""
         self.selected_note.setText(note)
         self.selected_note.setVisible(bool(note))
+        uncertainty = distance_uncertainty(record, self.calibrations.get(record["timestamp_us"])) if record else None
+        if uncertainty and uncertainty["status"] == "bounded":
+            locale = QLocale()
+            description = translate("Workspace", "Tolerance range · {} to {} {}").format(
+                locale.toString(uncertainty["lower"], "g", 6), locale.toString(uncertainty["upper"], "g", 6),
+                uncertainty["unit"])
+        elif uncertainty:
+            description = {
+                "no_frame_calibration": translate("Workspace", "Distance range unavailable. Calibrate this frame first."),
+                "tolerances_not_recorded": translate("Workspace", "Distance range unavailable. Add tolerances when calibrating this frame."),
+                "invalid_tolerances": translate("Workspace", "Distance range unavailable. Review the recorded calibration tolerances."),
+            }[uncertainty["status"]]
+        else:
+            description = ""
+        self.selected_uncertainty.setText(description)
+        self.selected_uncertainty.setVisible(bool(description))
         self.update_controls()
 
     def show_measurements(self):
@@ -1186,7 +1378,6 @@ class Window(QMainWindow):
         self.results.clear()
         self.results.setVisible(bool(self.measurements))
         self.remove_result.setVisible(bool(self.measurements))
-        latest = "—"
         for result in visible:
             details = physical_measurement(result, self.calibrations.get(result["timestamp_us"]))
             if result["kind"] == "point":
@@ -1201,6 +1392,7 @@ class Window(QMainWindow):
             title = translate("Workspace", "Frame sharpness") if result["kind"] == "sharpness" else self.tools[result["kind"]][1]
             item = QListWidgetItem(f"{title}  ·  {latest}")
             item.setData(Qt.ItemDataRole.UserRole, result)
+            item.setData(Qt.ItemDataRole.UserRole + 1, latest)
             self.results.addItem(item)
             if selected and result["id"] == selected["id"]:
                 self.results.setCurrentItem(item)
@@ -1210,7 +1402,6 @@ class Window(QMainWindow):
             translate("Workspace", "Scale on this frame · {:.4g} px = {:.4g} {}").format(
                 reference["details"]["reference_px"], reference["value"], reference["unit"])
             if reference else translate("Workspace", "Distances and areas use source pixels until this frame is calibrated."))
-        self.latest.setText(latest)
         self.count.setText(translate("Workspace", "{} on this frame · {} in source").format(len(visible), len(self.measurements)))
         quality = next((item for item in reversed(visible) if item["kind"] == "sharpness"), None)
         self.source_quality.setText(
@@ -1317,7 +1508,7 @@ class Window(QMainWindow):
 
     def check_destination(self, target):
         target = target.resolve()
-        originals = [asset.path for project in self.store.projects() for asset in self.store.assets(project["id"])]
+        originals = self.store.source_paths()
         for protected in (self.store.path, ASSETS / "sample-cyclist.jpg", *originals):
             if target == protected.resolve() or (target.exists() and protected.exists() and target.samefile(protected)):
                 raise ValueError(translate("Workspace", "Choose a destination outside the library and its source files."))
@@ -1583,9 +1774,12 @@ class Window(QMainWindow):
         self.selected_note = wrap("")
         self.selected_note.hide()
         m.addWidget(self.selected_note)
+        self.selected_uncertainty = wrap("", "muted")
+        self.selected_uncertainty.hide()
+        m.addWidget(self.selected_uncertainty)
         self.run_motion_button = self.button(translate("Workspace", "Run motion analysis"), self.start_motion, icon="motion", role="primary")
         m.addWidget(self.run_motion_button)
-        self.remove_result = self.button(translate("Workspace", "Remove selected annotation"), self.remove_measurement)
+        self.remove_result = self.button(translate("Workspace", "Remove selected annotation"), self.remove_measurement, icon="trash")
         self.remove_result.setEnabled(False)
         m.addWidget(self.remove_result)
         m.addStretch(1)
@@ -1611,7 +1805,7 @@ class Window(QMainWindow):
         evidence.addWidget(self.source_hash)
         self.source_quality = wrap("")
         evidence.addWidget(self.source_quality)
-        self.sharpness_button = self.button(translate("Workspace", "Measure frame sharpness"), self.check_sharpness)
+        self.sharpness_button = self.button(translate("Workspace", "Measure frame sharpness"), self.check_sharpness, icon="calibration")
         evidence.addWidget(self.sharpness_button)
         self.export_frame_button = self.button(translate("Workspace", "Export annotated PNG"), self.export_frame, icon="download")
         evidence.addWidget(self.export_frame_button)
@@ -1645,10 +1839,10 @@ class Window(QMainWindow):
         actions = QWidget()
         buttons = row(actions)
         buttons.addWidget(self.button(translate("Workspace", "New project"), self.create_project, icon="plus", role="primary"))
-        buttons.addWidget(self.button(translate("Workspace", "Open"), self.open_project_item))
-        buttons.addWidget(self.button(translate("Workspace", "Rename"), self.rename_project))
-        buttons.addWidget(self.button(translate("Workspace", "Archive / restore"), self.archive_project))
-        buttons.addWidget(self.button(translate("Workspace", "Delete"), self.delete_project))
+        buttons.addWidget(self.button(translate("Workspace", "Open"), self.open_project_item, icon="folder"))
+        buttons.addWidget(self.button(translate("Workspace", "Rename"), self.rename_project, icon="edit"))
+        buttons.addWidget(self.button(translate("Workspace", "Archive / restore"), self.archive_project, icon="archive"))
+        buttons.addWidget(self.button(translate("Workspace", "Delete"), self.delete_project, icon="trash"))
         buttons.addStretch()
         layout.addWidget(actions)
         self.project_list = QListWidget()
@@ -1664,9 +1858,40 @@ class Window(QMainWindow):
         actions = QWidget()
         buttons = row(actions)
         buttons.addWidget(self.button(translate("Workspace", "Import media"), self.import_media, icon="plus", role="primary"))
-        buttons.addWidget(self.button(translate("Workspace", "Open in workspace"), self.open_media_item))
-        buttons.addWidget(self.button(translate("Workspace", "Relink source"), self.relink_media))
+        self.media_open = self.button(translate("Workspace", "Open source"), self.open_media_item, icon="workspace")
+        buttons.addWidget(self.media_open)
+        self.media_actions = self.button(translate("Workspace", "Source actions"), lambda: None, icon="more")
+        actions_menu = QMenu(self.media_actions)
+        self.media_actions.setMenu(actions_menu)
+        active = (
+            (translate("Workspace", "Rename source"), "edit", self.edit_media),
+            (translate("Workspace", "Duplicate source link"), "copy", lambda: self.edit_media(duplicate=True)),
+            (translate("Workspace", "Relink source"), "link", self.relink_media),
+            (translate("Workspace", "Move to project trash"), "trash", self.manage_media_trash),
+        )
+        trash = (
+            (translate("Workspace", "Restore source"), "restore", self.manage_media_trash),
+            (translate("Workspace", "Delete permanently"), "trash", lambda: self.manage_media_trash(permanent=True)),
+        )
+        self.media_active_actions = []
+        self.media_trash_actions = []
+        for definitions, group in ((active, self.media_active_actions), (trash, self.media_trash_actions)):
+            for title, icon, handler in definitions:
+                action = actions_menu.addAction(title)
+                action.triggered.connect(lambda checked=False, callback=handler: callback())
+                self.icons.append((action, icon))
+                group.append(action)
+        path_action = actions_menu.addAction(translate("Workspace", "Copy source path"))
+        path_action.triggered.connect(self.copy_source_path)
+        self.icons.append((path_action, "copy"))
+        buttons.addWidget(self.media_actions)
         buttons.addStretch()
+        self.media_filter = QComboBox()
+        self.media_filter.setAccessibleName(translate("Workspace", "Media Library view"))
+        self.media_filter.addItem(translate("Workspace", "Active sources"), False)
+        self.media_filter.addItem(translate("Workspace", "Project trash"), True)
+        self.media_filter.activated.connect(lambda _: self.refresh_media())
+        buttons.addWidget(self.media_filter)
         layout.addWidget(actions)
         self.media_list = QListWidget()
         self.media_list.setAccessibleName(translate("Workspace", "Project media"))
@@ -1693,7 +1918,21 @@ class Window(QMainWindow):
         split.setSizes([375, 675])
         layout.addWidget(split, 1)
         self.media_list.currentItemChanged.connect(self.show_media_info)
+        self.update_media_actions()
         return page
+
+    def update_media_actions(self):
+        if not hasattr(self, "media_list"):
+            return
+        asset = self.selected_media()
+        ready = self.task is None and asset is not None
+        trash_view = bool(self.media_filter.currentData())
+        self.media_open.setEnabled(ready and not trash_view)
+        self.media_actions.setEnabled(ready)
+        for action in self.media_active_actions:
+            action.setVisible(not trash_view)
+        for action in self.media_trash_actions:
+            action.setVisible(trash_view)
 
     def build_compare(self):
         self.compare = ComparePage()
@@ -1748,6 +1987,21 @@ class Window(QMainWindow):
         self.settings_theme = self.theme_combo()
         content.addWidget(self.settings_theme, alignment=Qt.AlignmentFlag.AlignLeft)
         content.addWidget(divider())
+        content.addWidget(label(translate("Workspace", "Language"), "section"))
+        language_controls = QWidget()
+        language_row = row(language_controls)
+        self.settings_language = QComboBox()
+        self.settings_language.setAccessibleName(translate("Workspace", "Interface language"))
+        for value, title in self.language_options():
+            self.settings_language.addItem(title, value)
+        self.settings_language.setCurrentIndex(self.settings_language.findData(preference(self.settings)))
+        language_row.addWidget(self.settings_language)
+        self.language_save = self.button(translate("Workspace", "Save language"),
+                                         lambda: self.change_language(self.settings_language.currentData()), icon="save")
+        language_row.addWidget(self.language_save)
+        language_row.addStretch()
+        content.addWidget(language_controls)
+        content.addWidget(divider())
         content.addWidget(label(translate("Workspace", "Task feedback"), "section"))
         animations = QCheckBox(translate("Workspace", "Animate task feedback"))
         animations.setChecked(self.animate_feedback)
@@ -1757,7 +2011,7 @@ class Window(QMainWindow):
         sounds.setChecked(self.task_sounds)
         sounds.toggled.connect(self.set_task_sounds)
         content.addWidget(sounds)
-        preview_sounds = QPushButton(translate("Workspace", "Preview sounds…"))
+        preview_sounds = self.button(translate("Workspace", "Preview sounds…"), lambda: None, icon="sound")
         preview_menu = QMenu(preview_sounds)
         for cue, title in (
             ("started", translate("Workspace", "Task started")), ("progress", translate("Workspace", "Progress milestone")),
@@ -1832,11 +2086,8 @@ def main() -> int:
                 else QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont))
     if sys.platform.startswith("linux"):
         app.setDesktopFileName("io.github.informigados.VisalytLab")
-    locale = QLocale("en_US")
-    QLocale.setDefault(locale)
-    translator = QTranslator(app)
-    if translator.load(locale, "visalyt", "_", str(ASSETS.parent / "i18n")):
-        app.installTranslator(translator)
+    settings = QSettings()
+    translators = install_language(app, preference(settings))
     data_dir = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     try:
         data_dir.mkdir(parents=True, exist_ok=True)
@@ -1852,12 +2103,26 @@ def main() -> int:
         box.exec()
         return 1
     with fault_log(data_dir):
-        try:
-            window = Window(store, QSettings())
-        except (OSError, sqlite3.Error, ValueError) as error:
-            box = QMessageBox(QMessageBox.Icon.Critical, "Visalyt Lab", str(error))
-            box.setTextFormat(Qt.TextFormat.PlainText)
-            box.exec()
-            return 1
-        window.show()
-        return app.exec()
+        reopen = None
+        while True:
+            try:
+                window = Window(store, settings)
+            except (OSError, sqlite3.Error, ValueError) as error:
+                box = QMessageBox(QMessageBox.Icon.Critical, "Visalyt Lab", str(error))
+                box.setTextFormat(Qt.TextFormat.PlainText)
+                box.exec()
+                return 1
+            window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            if reopen:
+                page, geometry = reopen
+                window.restoreGeometry(geometry)
+                window.show_page(page)
+            window.show()
+            result = app.exec()
+            reopen = window.reload_page
+            if reopen is None:
+                return result
+            for translator in translators:
+                app.removeTranslator(translator)
+                translator.deleteLater()
+            translators = install_language(app, preference(settings))

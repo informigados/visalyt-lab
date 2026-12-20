@@ -1,21 +1,33 @@
 import json
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, QSettings, Qt, Signal
-from PySide6.QtGui import QPainter, QPalette, QPixmap, QTextOption
+from PySide6.QtCore import QRectF, QSettings, QSignalBlocker, QT_TRANSLATE_NOOP, QUrl, Qt, Signal
+from PySide6.QtGui import QDesktopServices, QPainter, QPalette, QPixmap, QTextOption
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from .ai_contract import (AIConfig, AIRequest, CLOUD_MODEL, CLOUD_OUTPUT_USD_PER_M, DEFAULT_OUTPUT_TOKENS,
-                          LOCAL_MODEL, MAX_EDGE, MAX_FRAMES, MAX_OUTPUT_TOKENS, MIN_OUTPUT_TOKENS, Mode)
+from .ai_contract import (AIConfig, AIRequest, CLAUDE_MODEL, CLOUD_MODEL, CLOUD_OUTPUT_USD_PER_M, CLOUD_PROVIDERS,
+                          DEFAULT_OUTPUT_TOKENS, LOCAL_MODEL, LOCAL_PROVIDERS, MAX_EDGE, MAX_FRAMES, MAX_OUTPUT_TOKENS,
+                          MIN_OUTPUT_TOKENS, PROVIDER_HOSTS, PROVIDER_NAMES, PROVIDER_URLS, Mode)
+from .localization import translate
 from .motion_ui import timecode
+from .theme import action_icon
 
-MODE_LABELS = {Mode.CLASSIC: "Classic", Mode.LOCAL: "Local AI", Mode.CLOUD: "Cloud AI", Mode.HYBRID: "Hybrid"}
-PROVIDER_NAMES = {"ollama": "Ollama", "openai": "OpenAI"}
-STATUS_LABELS = {"running": "Running", "completed": "Completed", "cancelled": "Cancelled locally",
-                 "failed": "Failed", "interrupted": "Interrupted"}
+MODE_LABELS = {
+    Mode.CLASSIC: QT_TRANSLATE_NOOP("AIPage", "Classic"),
+    Mode.LOCAL: QT_TRANSLATE_NOOP("AIPage", "Local AI"),
+    Mode.CLOUD: QT_TRANSLATE_NOOP("AIPage", "Cloud AI"),
+    Mode.HYBRID: QT_TRANSLATE_NOOP("AIPage", "Hybrid"),
+}
+STATUS_LABELS = {
+    "running": QT_TRANSLATE_NOOP("AIPage", "Running"),
+    "completed": QT_TRANSLATE_NOOP("AIPage", "Completed"),
+    "cancelled": QT_TRANSLATE_NOOP("AIPage", "Cancelled locally"),
+    "failed": QT_TRANSLATE_NOOP("AIPage", "Failed"),
+    "interrupted": QT_TRANSLATE_NOOP("AIPage", "Interrupted"),
+}
 
 
 def text(value="", role="", wrap=False):
@@ -27,11 +39,11 @@ def text(value="", role="", wrap=False):
     return widget
 
 
-def button(title, primary=False):
+def button(title, primary=False, *, icon):
     widget = QPushButton(title)
     if primary:
         widget.setProperty("role", "primary")
-    return widget
+    return action_icon(widget, icon)
 
 
 def scroll_page(tabs, widget, title):
@@ -76,7 +88,7 @@ class FramePreview(QWidget):
 
 
 def frame_title(frame):
-    timing = timecode(frame.timestamp_us) if frame.timestamp_us is not None else "Still image"
+    timing = timecode(frame.timestamp_us) if frame.timestamp_us is not None else translate("AIPage", "Still image")
     return f"{frame.id}  ·  {timing}  ·  {frame.width} × {frame.height}"
 
 
@@ -87,19 +99,23 @@ class ReviewDialog(QDialog):
         self.setMinimumSize(520, 460)
         self.resize(650, 650)
         layout = QVBoxLayout(self)
-        cloud = request.config.provider_id == "openai"
-        destination = "api.openai.com" if cloud else self.tr("Ollama · This device")
+        provider = request.config.provider_id
+        name = PROVIDER_NAMES[provider]
+        cloud = request.config.external
+        destination = PROVIDER_HOSTS[provider] if cloud else self.tr("{} · This device").format(name)
         layout.addWidget(text(self.tr("Review the frames and data for this run"), "section", True))
         layout.addWidget(text(f"{destination}  ·  {request.config.model()}", "accent", True))
         details = self.tr("{} selected frame(s) · {} KiB of JPEG data · {} output tokens maximum").format(
             len(request.frames), round(sum(len(frame.data) for frame in request.frames) / 1024),
             request.config.output_tokens)
         layout.addWidget(text(details, "muted", True))
-        if cloud:
+        if provider == "openai":
             output_cost = request.config.output_tokens * CLOUD_OUTPUT_USD_PER_M / 1_000_000
             layout.addWidget(text(self.tr("Estimated output maximum: {:.4f} USD. Images and input text are charged separately. "
                                           "Your API account data settings apply. Cancelling locally may still incur charges."
                                           ).format(output_cost), "warn", True))
+        elif cloud:
+            layout.addWidget(text(self.tr("Your API account billing and data settings apply."), "warn", True))
         preview = FramePreview()
         picker = QComboBox()
         picker.setAccessibleName(self.tr("Frame being reviewed"))
@@ -128,12 +144,13 @@ class ReviewDialog(QDialog):
             if request.context_truncated:
                 layout.addWidget(text(self.tr("The context limit was reached. This request contains the displayed subset."),
                                       "warn", True))
-        self.consent = QCheckBox(self.tr("I authorize sending this selection to OpenAI for this run.") if cloud
-                                 else self.tr("I authorize processing this selection with local Ollama."))
+        self.consent = QCheckBox(
+            (self.tr("I authorize sending this selection to {} for this run.") if cloud else
+             self.tr("I authorize processing this selection locally with {}.")).format(name))
         layout.addWidget(self.consent)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         approve = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        approve.setText(self.tr("Send to OpenAI") if cloud else self.tr("Analyze locally"))
+        approve.setText(self.tr("Send to {}").format(name) if cloud else self.tr("Analyze locally"))
         approve.setProperty("role", "primary")
         approve.setEnabled(False)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setDefault(True)
@@ -196,9 +213,20 @@ class AIPage(QWidget):
         self.state = text("", "accent", True)
         options.addWidget(self.enabled)
         options.addWidget(self.mode)
+        self.local = self.provider_combo(LOCAL_PROVIDERS, "local_provider", "ollama",
+                                         self.tr("Local provider"))
+        self.cloud = self.provider_combo(CLOUD_PROVIDERS, "cloud_provider", "openai",
+                                         self.tr("Cloud provider"))
+        self.hybrid = self.provider_combo(PROVIDER_NAMES, "hybrid_provider", "ollama",
+                                          self.tr("Hybrid provider"))
+        for selector in (self.local, self.cloud, self.hybrid):
+            options.addWidget(selector)
         options.addStretch(1)
         options.addWidget(self.state)
         layout.addLayout(options)
+        self.provider_website = button("", icon="link")
+        self.provider_website.clicked.connect(self.open_provider_site)
+        layout.addWidget(self.provider_website, alignment=Qt.AlignmentFlag.AlignLeft)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         layout.addWidget(self.tabs, 1)
@@ -208,7 +236,11 @@ class AIPage(QWidget):
         self.enabled.toggled.connect(self.save_config)
         self.mode.currentIndexChanged.connect(self.save_config)
         self.local_model.editingFinished.connect(self.save_config)
-        self.hybrid.currentIndexChanged.connect(self.save_config)
+        self.lmstudio_model.currentTextChanged.connect(self.save_config)
+        self.lmstudio_port.valueChanged.connect(self.save_config)
+        self.claude_model.editingFinished.connect(self.save_config)
+        for selector in (self.local, self.cloud, self.hybrid):
+            selector.currentIndexChanged.connect(self.save_config)
         self.tokens.valueChanged.connect(self.save_config)
         self.set_frames([], "")
         self.set_records([])
@@ -216,7 +248,23 @@ class AIPage(QWidget):
     def active_config(self):
         path = self.settings.value("ai/ollama_executable", "", type=str)
         return AIConfig(self.enabled.isChecked(), Mode(self.mode.currentData()), self.local_model.text(),
-                        Path(path) if path else None, self.hybrid.currentData(), self.tokens.value())
+                        Path(path) if path else None, self.hybrid.currentData(), self.tokens.value(),
+                        local_provider=self.local.currentData(), cloud_provider=self.cloud.currentData(),
+                        lmstudio_port=self.lmstudio_port.value(), lmstudio_model=self.lmstudio_model.currentText(),
+                        claude_model=self.claude_model.text())
+
+    def provider_combo(self, providers, preference, default, label):
+        combo = QComboBox()
+        combo.setAccessibleName(label)
+        for key, name in providers.items():
+            combo.addItem(name, key)
+        combo.setCurrentIndex(max(0, combo.findData(self.settings.value(f"ai/{preference}", default))))
+        return combo
+
+    def open_provider_site(self):
+        url = PROVIDER_URLS.get(self.active_config().selected_provider)
+        if url:
+            QDesktopServices.openUrl(QUrl(url))
 
     def save_config(self, *_):
         config = self.active_config()
@@ -224,6 +272,11 @@ class AIPage(QWidget):
         self.settings.setValue("ai/mode", config.mode.value)
         self.settings.setValue("ai/local_model", config.local_model.strip())
         self.settings.setValue("ai/hybrid_provider", config.hybrid_provider)
+        self.settings.setValue("ai/local_provider", config.local_provider)
+        self.settings.setValue("ai/cloud_provider", config.cloud_provider)
+        self.settings.setValue("ai/lmstudio_port", config.lmstudio_port)
+        self.settings.setValue("ai/lmstudio_model", config.lmstudio_model.strip())
+        self.settings.setValue("ai/claude_model", config.claude_model.strip())
         self.settings.setValue("ai/output_tokens", config.output_tokens)
         self.connection_status.setText("")
         self.update_controls()
@@ -242,6 +295,13 @@ class AIPage(QWidget):
                                        else self.tr("No API key saved"))
         self.update_controls()
 
+    def set_lmstudio_models(self, names, selected):
+        with QSignalBlocker(self.lmstudio_model):
+            self.lmstudio_model.clear()
+            self.lmstudio_model.addItems(names)
+            self.lmstudio_model.setCurrentText(selected)
+        self.save_config()
+
     def build_analysis(self):
         widget = QWidget()
         layout = QVBoxLayout(widget)
@@ -251,10 +311,12 @@ class AIPage(QWidget):
         layout.addWidget(self.source)
         self.mode_note = text("", "muted", True)
         layout.addWidget(self.mode_note)
-        self.configure = button(self.tr("Configure providers"))
+        self.connection_note = text("", "muted", True)
+        layout.addWidget(self.connection_note)
+        self.configure = button(self.tr("Configure providers"), icon="settings")
         self.configure.clicked.connect(lambda: self.tabs.setCurrentIndex(1))
         layout.addWidget(self.configure, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.review = button(self.tr("Review and analyze"), primary=True)
+        self.review = button(self.tr("Review and analyze"), primary=True, icon="ai")
         self.review.clicked.connect(self.review_requested)
         self.selection = text("", "caption", True)
         review_row = QHBoxLayout()
@@ -275,13 +337,13 @@ class AIPage(QWidget):
         upper.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.frame_area, 1)
         actions = QHBoxLayout()
-        self.capture = button(self.tr("Add current frame"))
+        self.capture = button(self.tr("Add current frame"), icon="plus")
         self.capture.clicked.connect(self.capture_requested)
-        self.remove_frame = button(self.tr("Remove selected"))
+        self.remove_frame = button(self.tr("Remove selected"), icon="trash")
         self.remove_frame.clicked.connect(self.delete_frame)
-        self.clear_frames = button(self.tr("Clear frames"))
+        self.clear_frames = button(self.tr("Clear frames"), icon="trash")
         self.clear_frames.clicked.connect(self.clear_frames_requested)
-        self.workspace = button(self.tr("Open workspace"))
+        self.workspace = button(self.tr("Open workspace"), icon="workspace")
         self.workspace.clicked.connect(self.workspace_requested)
         for item in (self.capture, self.remove_frame, self.clear_frames, self.workspace):
             actions.addWidget(item)
@@ -302,47 +364,67 @@ class AIPage(QWidget):
         panel.setProperty("role", "card")
         form = QFormLayout(panel)
         form.setContentsMargins(13, 12, 13, 12)
-        self.hybrid = QComboBox()
-        for key, label in PROVIDER_NAMES.items():
-            self.hybrid.addItem(label, key)
-        hybrid_index = self.hybrid.findData(self.settings.value("ai/hybrid_provider", "ollama"))
-        self.hybrid.setCurrentIndex(max(0, hybrid_index))
-        form.addRow(self.tr("&Hybrid provider"), self.hybrid)
         self.tokens = QSpinBox()
         self.tokens.setRange(MIN_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS)
         self.tokens.setValue(self.settings.value("ai/output_tokens", DEFAULT_OUTPUT_TOKENS, type=int))
         form.addRow(self.tr("&Maximum output tokens"), self.tokens)
         layout.addWidget(panel)
         connection = QHBoxLayout()
-        self.test = button(self.tr("Test active provider"))
+        self.test = button(self.tr("Test active provider"), icon="check")
         self.test.clicked.connect(self.test_requested)
         connection.addWidget(self.test)
         self.connection_status = text("", "accent", True)
         connection.addWidget(self.connection_status, 1)
-        layout.addLayout(connection)
-        layout.addWidget(text(self.tr("Ollama · Local"), "section"))
-        local = QFormLayout()
+        self.setup_title = text("", "section")
+        layout.addWidget(self.setup_title)
+        self.setup_note = text("", "muted", True)
+        layout.addWidget(self.setup_note)
+        self.ollama_setup = QWidget()
+        local = QFormLayout(self.ollama_setup)
         self.local_model = QLineEdit(self.settings.value("ai/local_model", LOCAL_MODEL, type=str))
         self.local_model.setMaxLength(128)
         local.addRow(self.tr("&Installed vision model"), self.local_model)
-        self.executable = button(self.tr("Select Ollama executable"))
+        self.executable = button(self.tr("Select Ollama executable"), icon="folder")
         self.executable.clicked.connect(self.choose_executable_requested)
         self.executable_status = text(self.settings.value("ai/ollama_executable", "", type=str)
                                       or self.tr("Find Ollama in its standard installation paths"), "muted", True)
         local.addRow(self.executable, self.executable_status)
-        layout.addLayout(local)
-        layout.addWidget(text(self.tr("OpenAI · External API"), "section"))
-        layout.addWidget(text(CLOUD_MODEL, "mono"))
-        keys = QHBoxLayout()
-        self.credential = button(self.tr("Save API key"))
+        layout.addWidget(self.ollama_setup)
+        self.lmstudio_setup = QWidget()
+        studio = QFormLayout(self.lmstudio_setup)
+        self.lmstudio_port = QSpinBox()
+        self.lmstudio_port.setRange(1, 65535)
+        self.lmstudio_port.setValue(self.settings.value("ai/lmstudio_port", 1234, type=int))
+        studio.addRow(self.tr("Local server port"), self.lmstudio_port)
+        self.lmstudio_model = QComboBox()
+        self.lmstudio_model.setEditable(True)
+        self.lmstudio_model.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.lmstudio_model.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.lmstudio_model.setMinimumContentsLength(16)
+        self.lmstudio_model.lineEdit().setMaxLength(192)
+        self.lmstudio_model.setEditText(self.settings.value("ai/lmstudio_model", "", type=str))
+        studio.addRow(self.tr("Loaded vision model"), self.lmstudio_model)
+        layout.addWidget(self.lmstudio_setup)
+        self.openai_setup = text(CLOUD_MODEL, "mono")
+        layout.addWidget(self.openai_setup)
+        self.claude_setup = QWidget()
+        claude = QFormLayout(self.claude_setup)
+        self.claude_model = QLineEdit(self.settings.value("ai/claude_model", CLAUDE_MODEL, type=str))
+        self.claude_model.setMaxLength(123)
+        claude.addRow(self.tr("Claude model ID"), self.claude_model)
+        layout.addWidget(self.claude_setup)
+        self.key_setup = QWidget()
+        keys = QHBoxLayout(self.key_setup)
+        self.credential = button(self.tr("Save API key"), icon="save")
         self.credential.clicked.connect(self.credential_requested)
-        self.remove_credential = button(self.tr("Remove API key"))
+        self.remove_credential = button(self.tr("Remove API key"), icon="trash")
         self.remove_credential.clicked.connect(self.remove_credential_requested)
         self.credential_status = text(self.tr("No API key saved"), "muted", True)
-        for item in (self.credential, self.remove_credential, self.credential_status):
+        for item in (self.credential, self.remove_credential):
             keys.addWidget(item)
-        keys.addStretch(1)
-        layout.addLayout(keys)
+        keys.addWidget(self.credential_status, 1)
+        layout.addWidget(self.key_setup)
+        layout.addLayout(connection)
         layout.addStretch(1)
         scroll_page(self.tabs, widget, self.tr("Providers"))
 
@@ -363,9 +445,9 @@ class AIPage(QWidget):
         layout.addWidget(self.history)
         layout.addWidget(self.interpretation, 1)
         actions = QHBoxLayout()
-        self.export = button(self.tr("Export AI record"))
+        self.export = button(self.tr("Export AI record"), icon="download")
         self.export.clicked.connect(self.export_requested)
-        self.delete = button(self.tr("Delete AI record"))
+        self.delete = button(self.tr("Delete AI record"), icon="trash")
         self.delete.clicked.connect(self.delete_run_requested)
         actions.addWidget(self.export)
         actions.addWidget(self.delete)
@@ -462,26 +544,52 @@ class AIPage(QWidget):
     def update_controls(self):
         config = self.active_config()
         provider = config.provider_id
-        usable = provider is not None and (provider != "openai" or self.credential_available)
-        self.state.setText(
-            self.tr("Classic · Offline") if provider is None else
-            self.tr("Ollama · Local processing") if provider == "ollama" else self.tr("OpenAI · External API"))
+        selected = config.selected_provider
+        usable = provider is not None and (not config.external or self.credential_available)
+        name = PROVIDER_NAMES.get(selected, "")
+        self.state.setText(self.tr("Classic · Offline") if provider is None else
+                           (self.tr("{} · External API") if config.external else
+                            self.tr("{} · Local processing")).format(name))
+        for selector, mode in ((self.local, Mode.LOCAL), (self.cloud, Mode.CLOUD), (self.hybrid, Mode.HYBRID)):
+            selector.setVisible(config.mode == mode)
+            selector.setEnabled(self.ready)
+        self.provider_website.setVisible(selected is not None)
+        website_label = (self.tr("Open {} official website") if selected in LOCAL_PROVIDERS else
+                         self.tr("Open {} API keys")).format(name)
+        self.provider_website.setText(website_label)
+        self.provider_website.setAccessibleName(website_label)
+        self.provider_website.setToolTip(PROVIDER_URLS.get(selected, ""))
+        self.setup_title.setText(name)
+        self.setup_note.setText({
+            "ollama": self.tr("Install Ollama and download a vision model. Visalyt Lab starts the local process when needed."),
+            "lmstudio": self.tr("Load a vision model in LM Studio, start the Developer server on this device, then test the connection to list loaded vision models. Save its API token here if authentication is enabled."),
+            "openai": self.tr("Create a key in the OpenAI API platform, save it here, then test the connection."),
+            "claude": self.tr("Create a developer API key in the Claude Console, save it here, then test the connection."),
+        }.get(selected, self.tr("Choose a local or cloud mode to configure a provider.")))
+        self.connection_note.setText(self.setup_note.text() if selected in LOCAL_PROVIDERS else "")
+        self.connection_note.setVisible(selected in LOCAL_PROVIDERS)
+        for item, provider_id in ((self.ollama_setup, "ollama"), (self.lmstudio_setup, "lmstudio"),
+                                  (self.openai_setup, "openai"), (self.claude_setup, "claude")):
+            item.setVisible(selected == provider_id)
+        self.key_setup.setVisible(selected in {"openai", "claude", "lmstudio"})
+        self.credential.setText(self.tr("Save local API token") if selected == "lmstudio" else self.tr("Save API key"))
         self.mode_note.setText(
             self.tr("Enable AI and select a mode to review frames for analysis.") if provider is None else
             self.tr("Save an API key in Providers to run an external interpretation.") if not usable else
             self.tr("Hybrid includes classical results linked to the selected frames.") if config.mode == Mode.HYBRID else
             self.tr("Select still frames for a visual interpretation."))
         show_frames = provider is not None or bool(self.frames)
-        self.configure.setVisible(provider is None or not usable)
+        self.configure.setVisible(True)
         for item in (self.review, self.selection, self.frame_area, self.frame_actions):
             item.setVisible(show_frames)
-        for item in (self.enabled, self.mode, self.tokens, self.local_model, self.executable, self.credential):
+        for item in (self.enabled, self.mode, self.tokens, self.local_model, self.executable, self.credential,
+                     self.lmstudio_model, self.lmstudio_port, self.claude_model):
             item.setEnabled(self.ready)
-        self.hybrid.setEnabled(self.ready and config.mode == Mode.HYBRID)
         self.remove_credential.setEnabled(self.ready and self.credential_available)
         self.test.setEnabled(self.ready and usable)
         self.capture.setEnabled(self.ready and provider is not None and self.capture_available and len(self.frames) < MAX_FRAMES)
-        self.review.setEnabled(self.ready and usable and bool(self.frames))
+        self.review.setEnabled(self.ready and usable and bool(self.frames)
+                               and (provider != "lmstudio" or bool(config.lmstudio_model.strip())))
         self.remove_frame.setEnabled(self.ready and self.frames_list.currentItem() is not None)
         self.clear_frames.setEnabled(self.ready and bool(self.frames))
         record = self.current_record()

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0
+
+- Select English, Brazilian Portuguese, European Portuguese, or Spanish from the toolbar or Settings. The Windows installer also offers the four languages.
+- Use the sun or moon icon to switch themes. Settings keeps the light, dark, and system theme options.
+- Rename and duplicate project source links, copy source paths, move records to project trash, and restore them. Permanent deletion removes the source record and its associated project data. Original media and exported files stay on disk.
+- Add action icons to the project, media, comparison, motion, AI, and report interfaces.
+- Add LM Studio local model discovery and Claude API connections. Include provider-specific setup, official installation links, separate credential storage, and connection guidance in Help.
+- Add optional calibration tolerances for distances on the same frame. Show the resulting tolerance range or its unavailable status in the inspector, reports, CSV, and JSON.
+
 ## 1.2.0
 
 - Add an in-app Help page with workflow guidance, keyboard shortcuts, and links to the relevant controls.

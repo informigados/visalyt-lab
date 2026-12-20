@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Iterable
 
+from .localization import translate
 from . import __version__
-from .domain import Asset, frame_calibrations, physical_measurement
+from .domain import Asset, distance_uncertainty, frame_calibrations, physical_measurement
 from .motion_formula import FORMULA_REASONS, condition_outcome, condition_threshold
 
 MAX_EVIDENCE = 8
@@ -62,9 +63,9 @@ class Draft:
             clean(value).strip() for value in (self.title, self.objective, self.conclusions, self.reviewer)
         ]
         if not 1 <= len(title) <= 120 or len(reviewer) > 100:
-            raise ValueError("Enter a report title up to 120 characters and a reviewer name up to 100.")
+            raise ValueError(translate("report_model", "Enter a report title up to 120 characters and a reviewer name up to 100."))
         if len(objective) > 2000 or len(conclusions) > 4000:
-            raise ValueError("The objective must be at most 2,000 characters and conclusions at most 4,000.")
+            raise ValueError(translate("report_model", "The objective must be at most 2,000 characters and conclusions at most 4,000."))
         return Draft(title, objective, conclusions, reviewer, tuple(s for s in SECTIONS if s in self.sections),
                      self.evidence_ids, self.motion_id, self.ai_id)
 
@@ -164,7 +165,7 @@ def build_report(asset: Asset, project: str, draft: Draft, revision: int, genera
         )} for record in ordered]
         for record in ordered:
             if "image" in record and hashlib.sha256(record["image"]).hexdigest() != record["sha256"]:
-                raise ValueError("A selected evidence frame failed its integrity check.")
+                raise ValueError(translate("report_model", "A selected evidence frame failed its integrity check."))
         frames = tuple(Figure(
             f"Frame {index} at {timestamp(record['timestamp_us'])} ({record['width']} × {record['height']} px).",
             record["width"], record["height"], image=record.get("image")
@@ -204,6 +205,7 @@ def measurement_blocks(records: list[dict]) -> tuple[str | Table, ...]:
     references = frame_calibrations(records)
     versions = ", ".join(sorted({row["version"] for row in records}))
     rows = []
+    has_distance = False
     for row in records:
         kind = row["kind"]
         moment = row["timestamp_us"]
@@ -222,10 +224,30 @@ def measurement_blocks(records: list[dict]) -> tuple[str | Table, ...]:
         physical = physical_measurement(row, references.get(moment))
         if physical:
             value += "\nCalibrated: " + number(physical["value"], " " + physical["unit"])
+        uncertainty = distance_uncertainty(row, references.get(moment))
+        if uncertainty:
+            has_distance = True
+            if uncertainty["status"] == "bounded":
+                suffix = " " + uncertainty["unit"]
+                value += f"\nTolerance range: {number(uncertainty['lower'])} to {number(uncertainty['upper'], suffix)}"
+                points += (f"\nLength tolerance: {number(uncertainty['reference_length_tolerance'], suffix)}"
+                           f"\nPoint radius: {number(uncertainty['point_radius_px'], ' px')}")
+            else:
+                value += "\n" + {
+                    "no_frame_calibration": "Range unavailable: no calibration on this frame",
+                    "tolerances_not_recorded": "Range unavailable: tolerances not recorded",
+                    "invalid_tolerances": "Range unavailable: invalid calibration tolerances",
+                }[uncertainty["status"]]
         rows.append((timestamp(moment), MEASURE_NAMES.get(kind, clean(kind)), value, points))
-    return (
+    introduction = (
         "Manual geometry uses source pixel coordinates. Recorded scale and physical conversions are shown with their frame. "
-        f"Recorded engine versions: {versions}.",
+        f"Recorded engine versions: {versions}."
+    )
+    if has_distance:
+        introduction += (" Distance tolerance ranges propagate the recorded maximum errors in the shared image plane. "
+                         "They exclude perspective error and have no statistical confidence level.")
+    return (
+        introduction,
         Table(("Frame", "Observation", "Recorded value", "Coordinates / method"), tuple(rows), (0.15, 0.19, 0.27, 0.39)),
     )
 

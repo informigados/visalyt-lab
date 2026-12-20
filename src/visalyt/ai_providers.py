@@ -19,6 +19,8 @@ from .media import Cancelled, local_source
 from .process_job import process_job
 
 CLOUD_URL = "https://api.openai.com"
+CLAUDE_URL = "https://api.anthropic.com"
+CLAUDE_API_VERSION = "2026-10-21"
 CLOUD_TIMEOUT = 90
 LOCAL_TIMEOUT = 150
 MAX_RESPONSE_BYTES = 1_048_576
@@ -38,6 +40,8 @@ class Provider(Protocol):
 class SystemCredentialVault:
     service = "INformigados.VisalytLab.OpenAI"
     account = "api-key"
+    services = {"openai": service, "claude": "INformigados.VisalytLab.Claude",
+                "lmstudio": "INformigados.VisalytLab.LMStudio"}
 
     @staticmethod
     def backend():
@@ -55,28 +59,30 @@ class SystemCredentialVault:
             raise AIError("vault_unavailable", "The system credential store could not be opened.") from None
         raise AIError("vault_unavailable", "A system credential store is unavailable on this platform.")
 
-    def read(self) -> str | None:
+    def read(self, provider="openai") -> str | None:
+        service = self.services[provider]
         backend = self.backend()
         try:
-            return backend.get_password(self.service, self.account)
+            return backend.get_password(service, self.account)
         except Exception:
             raise AIError("vault_read", "The API key could not be read from the system credential store.") from None
 
-    def save(self, key: str):
+    def save(self, key: str, provider="openai"):
+        service = self.services[provider]
         key = key.strip()
         if not re.fullmatch(r"[!-~]{12,500}", key):
-            raise AIError("credential_format", "Enter a valid OpenAI API key.")
+            raise AIError("credential_format", "Enter a valid key or token without spaces.")
         backend = self.backend()
         try:
-            backend.set_password(self.service, self.account, key)
+            backend.set_password(service, self.account, key)
         except Exception:
             raise AIError("vault_write", "The API key could not be saved in the system credential store.") from None
 
-    def remove(self):
-        if not self.read():
+    def remove(self, provider="openai"):
+        if not self.read(provider):
             return
         try:
-            self.backend().delete_password(self.service, self.account)
+            self.backend().delete_password(self.services[provider], self.account)
         except Exception:
             raise AIError("vault_remove", "The API key could not be removed from the system credential store.") from None
 
@@ -372,16 +378,158 @@ class OllamaProvider:
                 "usage": reported_usage(data, self.provider_id)}
 
 
+class LMStudioProvider:
+    provider_id = "lmstudio"
+    timeout = LOCAL_TIMEOUT
+
+    def __init__(self, config: AIConfig, key: str | None = None, transport=None):
+        if type(config.lmstudio_port) is not int or not 1 <= config.lmstudio_port <= 65535:
+            raise AIError("invalid_port", "Choose a valid LM Studio server port.")
+        self.config = config
+        self.address = f"http://127.0.0.1:{config.lmstudio_port}"
+        self.transport = transport
+        if key and not re.fullmatch(r"[!-~]{12,500}", key):
+            raise AIError("credential_format", "Enter a valid key or token without spaces.")
+        self.headers = {"Authorization": f"Bearer {key}"} if key else {}
+
+    def capabilities(self):
+        return "image", "structured_output", "loopback", "token_usage"
+
+    async def loaded_models(self, session):
+        data = await json_request(session, "GET", self.address + "/api/v1/models", headers=self.headers)
+        rows = data.get("models")
+        if not isinstance(rows, list):
+            raise AIError("invalid_response", "LM Studio did not return its local model catalog.")
+        names = set()
+        for row in rows:
+            if not isinstance(row, dict) or row.get("type") != "llm" or row.get("format") not in {"gguf", "mlx"}:
+                continue
+            capabilities = row.get("capabilities")
+            instances = row.get("loaded_instances")
+            if not isinstance(capabilities, dict) or capabilities.get("vision") is not True or not isinstance(instances, list):
+                continue
+            for instance in instances:
+                name = instance.get("id") if isinstance(instance, dict) else None
+                if isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,191}", name):
+                    names.add(name)
+        if not names:
+            raise AIError("vision_unavailable", "Load a vision model in LM Studio and start its local server.")
+        return sorted(names)
+
+    async def test_connection(self) -> dict:
+        async with client(self.transport) as session:
+            names = await self.loaded_models(session)
+        selected = self.config.lmstudio_model.strip()
+        return {"model": selected if selected in names else names[0], "models": names}
+
+    async def analyze(self, request: AIRequest) -> dict:
+        if request.config != self.config or request.config.provider_id != self.provider_id:
+            raise AIError("provider_mismatch", "The approved provider does not match this execution.")
+        model = self.config.model()
+        contents = [{"type": "text", "text": request.input_text()}]
+        for frame in request.frames:
+            data = base64.b64encode(frame.data).decode("ascii")
+            contents.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{data}"}})
+        async with client(self.transport) as session:
+            if model not in await self.loaded_models(session):
+                raise AIError("model_missing", "The selected LM Studio vision model is no longer loaded.")
+            data = await json_request(session, "POST", self.address + "/v1/chat/completions",
+                                      headers=self.headers, json={
+                                          "model": model, "stream": False, "temperature": 0,
+                                          "max_tokens": request.config.output_tokens,
+                                          "messages": [{"role": "system", "content": INSTRUCTIONS},
+                                                       {"role": "user", "content": contents}],
+                                          "response_format": {"type": "json_schema", "json_schema": {
+                                              "name": "visual_interpretation", "strict": True,
+                                              "schema": interpretation_schema(request.frames)}},
+                                      })
+        choices = data.get("choices")
+        choice = choices[0] if isinstance(choices, list) and choices else None
+        if not isinstance(choice, dict) or choice.get("finish_reason") != "stop":
+            raise AIError("incomplete", "The provider did not complete the structured interpretation.")
+        message = choice.get("message")
+        raw = message.get("content") if isinstance(message, dict) else None
+        return {"interpretation": validate_interpretation(raw, request.frames),
+                "resolved_model": short_identifier(data.get("model")) or model,
+                "usage": reported_usage(data, self.provider_id)}
+
+
+class ClaudeProvider:
+    provider_id = "claude"
+    timeout = CLOUD_TIMEOUT
+
+    def __init__(self, config: AIConfig, key: str | None, transport=None):
+        self.config = config
+        self.transport = transport
+        if not isinstance(key, str) or not re.fullmatch(r"[!-~]{12,500}", key):
+            raise AIError("credential_missing", "Save a Claude Platform API key before connecting.")
+        self.headers = {"Authorization": f"Bearer {key}", "anthropic-version": CLAUDE_API_VERSION}
+
+    def capabilities(self):
+        return "image", "structured_output", "external", "token_usage"
+
+    async def check_model(self, session) -> str:
+        model = self.config.model()
+        info = await json_request(session, "GET", f"{CLAUDE_URL}/v1/models/{model}", headers=self.headers)
+        resolved = short_identifier(info.get("id"))
+        if not resolved or not resolved.startswith("claude-"):
+            raise AIError("model_missing", "The requested Claude model could not be verified.")
+        capabilities = info.get("capabilities")
+        for feature in ("image_input", "structured_outputs"):
+            capability = capabilities.get(feature) if isinstance(capabilities, dict) else None
+            if not isinstance(capability, dict) or capability.get("supported") is not True:
+                raise AIError("vision_unavailable", "Choose a Claude model that supports images and structured output.")
+        return resolved
+
+    async def test_connection(self) -> dict:
+        async with client(self.transport) as session:
+            return {"model": await self.check_model(session)}
+
+    async def analyze(self, request: AIRequest) -> dict:
+        if request.config != self.config or request.config.provider_id != self.provider_id:
+            raise AIError("provider_mismatch", "The approved provider does not match this execution.")
+        contents = [{"type": "text", "text": request.input_text()}]
+        for frame in request.frames:
+            contents.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                          "data": base64.b64encode(frame.data).decode("ascii")}})
+        async with client(self.transport) as session:
+            model = await self.check_model(session)
+            data = await json_request(session, "POST", f"{CLAUDE_URL}/v1/messages", headers=self.headers, json={
+                "model": model, "max_tokens": request.config.output_tokens, "system": INSTRUCTIONS,
+                "messages": [{"role": "user", "content": contents}],
+                "output_config": {"format": {"type": "json_schema", "schema": interpretation_schema(request.frames)}},
+            })
+        if data.get("stop_reason") != "end_turn":
+            raise AIError("incomplete", "The provider did not complete the structured interpretation.")
+        content = data.get("content")
+        raw = "".join(block["text"] for block in content if isinstance(block, dict)
+                      and block.get("type") == "text" and isinstance(block.get("text"), str)) if isinstance(content, list) else ""
+        return {"interpretation": validate_interpretation(raw, request.frames),
+                "resolved_model": short_identifier(data.get("model")) or model,
+                "provider_request_id": short_identifier(data.get("id")), "usage": reported_usage(data, self.provider_id)}
+
+
 def run_provider(config: AIConfig, vault: SystemCredentialVault, cancel: Event,
                  request: AIRequest | None = None, provider_factory=None):
     # A Classic or disabled configuration returns before accessing the vault, launching a process or opening a socket.
-    config.model()
+    if config.provider_id != "lmstudio" or request is not None:
+        config.model()
     if cancel.is_set():
         raise Cancelled
     if provider_factory:
         provider = provider_factory(config)
     elif config.provider_id == "openai":
         provider = OpenAIProvider(vault.read())
+    elif config.provider_id == "claude":
+        provider = ClaudeProvider(config, vault.read("claude"))
+    elif config.provider_id == "lmstudio":
+        try:
+            key = vault.read("lmstudio")
+        except AIError as error:
+            if error.code not in {"vault_unavailable", "vault_read"}:
+                raise
+            key = None
+        provider = LMStudioProvider(config, key)
     else:
         provider = OllamaProvider(config)
     if provider.provider_id != config.provider_id or (request is not None and request.config != config):

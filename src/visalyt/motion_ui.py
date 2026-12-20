@@ -1,24 +1,35 @@
 import sqlite3
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QT_TRANSLATE_NOOP, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QPushButton, QVBoxLayout,
                                QWidget)
 
 from .analysis import MAX_INTERVAL_US, configuration, supported_methods
+from .localization import translate
 from .media import US
 from .motion_formula import (CONDITION_OPERATORS, FORMULA_REASONS, REFERENCE_MAX_VALUE, REFERENCE_UNITS,
                              MotionCondition, MotionReference, condition_outcome, condition_threshold, motion_formula)
 from .motion_profiles import profile_seed_kind
-from .theme import COLORS
+from .theme import COLORS, action_icon
 
-METHODS = {"lucas_kanade": "Point tracking · Lucas–Kanade", "farneback": "Dense optical flow · Farnebäck"}
+METHODS = {
+    "lucas_kanade": QT_TRANSLATE_NOOP("MotionMethod", "Point tracking · Lucas–Kanade"),
+    "farneback": QT_TRANSLATE_NOOP("MotionMethod", "Dense optical flow · Farnebäck"),
+}
 METHOD_NAMES = {"lucas_kanade": "Lucas–Kanade", "farneback": "Farnebäck"}
-OUTCOMES = {"running": "Running", "completed": "Completed", "cancelled": "Cancelled",
-            "failed": "Failed", "interrupted": "Interrupted"}
-QUALITY = {"reference": "Reference frame", "ok": "Measured", "unavailable": "Unavailable",
-           "insufficient_texture": "Insufficient texture", "track_lost": "Track lost"}
+OUTCOMES = {
+    "running": QT_TRANSLATE_NOOP("MotionPanel", "Running"), "completed": QT_TRANSLATE_NOOP("MotionPanel", "Completed"),
+    "cancelled": QT_TRANSLATE_NOOP("MotionPanel", "Cancelled"), "failed": QT_TRANSLATE_NOOP("MotionPanel", "Failed"),
+    "interrupted": QT_TRANSLATE_NOOP("MotionPanel", "Interrupted"),
+}
+QUALITY = {
+    "reference": QT_TRANSLATE_NOOP("MotionPanel", "Reference frame"), "ok": QT_TRANSLATE_NOOP("MotionPanel", "Measured"),
+    "unavailable": QT_TRANSLATE_NOOP("MotionPanel", "Unavailable"),
+    "insufficient_texture": QT_TRANSLATE_NOOP("MotionPanel", "Insufficient texture"),
+    "track_lost": QT_TRANSLATE_NOOP("MotionPanel", "Track lost"),
+}
 
 
 def timecode(timestamp: int) -> str:
@@ -134,7 +145,7 @@ class MotionDialog(QDialog):
         form.addRow(self.tr("&Profile"), self.profile)
         self.method = QComboBox()
         for method in supported_methods(seed):
-            self.method.addItem(self.tr(METHODS[method]), method)
+            self.method.addItem(translate("MotionMethod", METHODS[method]), method)
         form.addRow(self.tr("&Method"), self.method)
         form.addRow(self.tr("Start at annotation"), text_label(timecode(self.start), "mono"))
         self.interval = QDoubleSpinBox()
@@ -154,7 +165,7 @@ class MotionDialog(QDialog):
         reference_row = QHBoxLayout()
         self.reference_label = text_label(self.tr("No reference"), "muted")
         reference_row.addWidget(self.reference_label, 1)
-        reference_button = QPushButton(self.tr("Set reference…"))
+        reference_button = action_icon(QPushButton(self.tr("Set reference…")), "calibration")
         reference_button.clicked.connect(self.edit_reference)
         reference_row.addWidget(reference_button)
         form.addRow(self.tr("Reference"), reference_row)
@@ -163,7 +174,7 @@ class MotionDialog(QDialog):
         self.formula_entry.setPlaceholderText(self.tr("Optional"))
         self.formula_entry.setAccessibleName(self.tr("Motion formula"))
         formula_row.addWidget(self.formula_entry, 1)
-        formula_help = QPushButton(self.tr("Inputs…"))
+        formula_help = action_icon(QPushButton(self.tr("Inputs…")), "help")
         formula_help.setAccessibleName(self.tr("Show available formula inputs"))
         formula_help.clicked.connect(self.show_formula_help)
         formula_row.addWidget(formula_help)
@@ -177,13 +188,13 @@ class MotionDialog(QDialog):
         condition_row = QHBoxLayout()
         self.condition_status = text_label("", "muted")
         condition_row.addWidget(self.condition_status, 1)
-        self.condition_button = QPushButton(self.tr("Set threshold…"))
+        self.condition_button = action_icon(QPushButton(self.tr("Set threshold…")), "settings")
         self.condition_button.clicked.connect(self.edit_condition)
         condition_row.addWidget(self.condition_button)
         form.addRow(self.tr("Condition"), condition_row)
         actions = QHBoxLayout()
-        self.save_new = QPushButton(self.tr("Save as new profile…"))
-        self.save_revision = QPushButton(self.tr("Save revision…"))
+        self.save_new = action_icon(QPushButton(self.tr("Save as new profile…")), "plus")
+        self.save_revision = action_icon(QPushButton(self.tr("Save revision…")), "save")
         actions.addWidget(self.save_new)
         actions.addWidget(self.save_revision)
         form.addRow(actions)
@@ -451,13 +462,13 @@ class MotionPanel(QWidget):
         self.unit.addItem("px/s", "px_per_second")
         self.unit.currentIndexChanged.connect(self.refresh_unit)
         self.chart = MotionChart()
-        self.peaks = QPushButton(self.tr("Jump to peak…"))
+        self.peaks = action_icon(QPushButton(self.tr("Jump to peak…")), "motion")
         self.peak_menu = QMenu(self.peaks)
         self.peaks.setMenu(self.peak_menu)
         self.frame_info = text_label("", "mono")
-        self.repeat = QPushButton(self.tr("Repeat run"))
+        self.repeat = action_icon(QPushButton(self.tr("Repeat run")), "restore")
         self.repeat.clicked.connect(self.repeat_requested)
-        self.correct = QPushButton(self.tr("Correct tracked point"))
+        self.correct = action_icon(QPushButton(self.tr("Correct tracked point")), "edit")
         self.correct.clicked.connect(self.correct_requested)
         for widget in (text_label(self.tr("Run history"), "section"), self.selector, self.summary, self.unit,
                        self.chart, self.frame_info, self.peaks, self.repeat, self.correct):
@@ -476,7 +487,7 @@ class MotionPanel(QWidget):
             title = f"{METHOD_NAMES[run['method']]} · {time}"
             self.selector.addItem(title, run["id"])
             self.selector.setItemData(self.selector.count() - 1,
-                                      f"{self.tr(METHODS[run['method']])} · {status} · {time}",
+                                      f"{translate('MotionMethod', METHODS[run['method']])} · {status} · {time}",
                                       Qt.ItemDataRole.ToolTipRole)
         index = self.selector.findData(previous)
         self.selector.setCurrentIndex(index if index >= 0 else (0 if runs else -1))

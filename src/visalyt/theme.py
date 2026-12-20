@@ -49,6 +49,15 @@ PATHS = {
     "theme": "M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7 7 17l-1.4 1.4M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z",
     "shield": "M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6zM8 12l3 3 5-6",
     "panel": "M3 4h18v16H3zM15 4v16",
+    "moon": "M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11z",
+    "language": "M4 5h12M10 3v2m4 0c-1 6-5 10-10 12m2-9c1 3 4 6 7 7m1 5 4-9 4 9m-6-3h4",
+    "copy": "M8 8h12v13H8zM4 16V3h12",
+    "link": "m10 14 4-4m-6 5-2 2a3 3 0 1 1-4-4l4-4a3 3 0 0 1 4 0m4 6a3 3 0 0 0 4 0l4-4a3 3 0 1 0-4-4l-2 2",
+    "edit": "M4 16 16 4l4 4L8 20H4zM13 7l4 4",
+    "archive": "M3 4h18v5H3zm2 5v11h14V9m-9 4h4",
+    "save": "M4 3h13l3 3v15H4zM8 3v6h8V3M8 21v-8h8v8",
+    "more": "M4 12h.1m7.9 0h.1m7.9 0h.1",
+    "sound": "M4 9h4l4-4v14l-4-4H4zm11 0a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10",
 }
 
 
@@ -65,6 +74,13 @@ def glyph(name: str, color: str, size: int = 18) -> QIcon:
     return QIcon(pixmap)
 
 
+def action_icon(widget, name):
+    widget.setProperty("actionIcon", name)
+    color = widget.palette().color(QPalette.ColorRole.ButtonText)
+    widget.setIcon(glyph(name, color.name()))
+    return widget
+
+
 def apply(app, colors: dict[str, str]):
     c = colors
     palette = QPalette()
@@ -76,6 +92,11 @@ def apply(app, colors: dict[str, str]):
     }.items():
         palette.setColor(getattr(QPalette.ColorRole, role), QColor(color))
     app.setPalette(palette)
+    for widget in app.allWidgets():
+        name = widget.property("actionIcon")
+        if name:
+            color = c["inverse"] if widget.property("role") == "primary" else c["muted"]
+            widget.setIcon(glyph(name, color))
     fixed_font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
     app.setStyleSheet(f"""
         QWidget {{font-size: 13px; color:{c['text']};}}
@@ -101,6 +122,7 @@ def apply(app, colors: dict[str, str]):
             padding:6px 10px; min-height:18px;
         }}
         QPushButton {{font-weight:600;}}
+        QCheckBox::indicator:unchecked {{width:13px; height:13px; border:1px solid {c['muted']}; border-radius:3px;}}
         QPushButton:hover, QComboBox:hover {{background:{c['well']};}}
         QPushButton:focus, QComboBox:focus, QListWidget:focus, QLineEdit:focus, QSlider:focus {{
             border:1px solid {c['accent']};

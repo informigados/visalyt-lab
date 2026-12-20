@@ -16,6 +16,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Local provider</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cloud provider</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hybrid provider</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>No API key saved</source>
         <translation type="unfinished"></translation>
     </message>
@@ -52,19 +64,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>&amp;Hybrid provider</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>&amp;Maximum output tokens</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Test active provider</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Ollama · Local</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -80,11 +84,59 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Classic</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Local AI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cloud AI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hybrid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Completed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancelled locally</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Interrupted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Still image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Find Ollama in its standard installation paths</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>OpenAI · External API</source>
+        <source>Local server port</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Loaded vision model</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Claude model ID</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -172,7 +224,43 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Ollama · Local processing</source>
+        <source>{} · External API</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{} · Local processing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open {} official website</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open {} API keys</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Install Ollama and download a vision model. Visalyt Lab starts the local process when needed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Load a vision model in LM Studio, start the Developer server on this device, then test the connection to list loaded vision models. Save its API token here if authentication is enabled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create a key in the OpenAI API platform, save it here, then test the connection.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Create a developer API key in the Claude Console, save it here, then test the connection.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a local or cloud mode to configure a provider.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save local API token</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -189,6 +277,74 @@
     </message>
     <message>
         <source>Select still frames for a visual interpretation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This frame is already selected or the frame limit has been reached.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Frame {} added for AI review</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select an Ollama installation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save to your system credential store</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved credential removed for {}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Checking the active provider…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connection test cancelled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connection test failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Model available · {}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Provider connection verified</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Testing provider connection…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI interpretation saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for AI interpretation…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use the .json extension for an AI record.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The source for this AI record is unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Permanently delete this local AI record?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI record deleted</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -227,6 +383,18 @@
     </message>
     <message>
         <source>Comparison display</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Side by side</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Overlay · 50%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pixel difference</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -291,6 +459,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{} official website</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{} API keys</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Projects and media</source>
         <translation type="unfinished"></translation>
     </message>
@@ -300,6 +476,10 @@
     </message>
     <message>
         <source>The Media Library shows source metadata, previews, and hashes. If a source moves, choose Relink source and select the original file. A modified file can be imported separately so its results remain distinct.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Source actions to rename or duplicate a link. Moving a source to Project trash preserves its analysis until permanent deletion. The original media stays on disk.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -316,6 +496,14 @@
     </message>
     <message>
         <source>To measure a physical distance, mark both ends of a known length and calibrate that frame. Use a reference in the same image plane as the object. Review the source units before reporting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enable distance tolerances during calibration to enter the maximum error of the known length and the allowed radius around each marked point, in source pixels. Select a distance in Results to see its range. Reports and CSV or JSON exports include the range or its unavailable status.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The distance range uses your tolerance inputs. It assumes a shared image plane and excludes perspective error. It has no statistical confidence level.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -375,11 +563,31 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Classic analysis uses local algorithms. Use Local AI with a supported local Ollama installation, or supply credentials for Cloud AI.</source>
+        <source>Classic analysis runs offline. To connect an AI provider, open AI &amp; Models, enable AI assistance, choose Local AI, Cloud AI, or Hybrid, and pick a provider.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ollama: open the official website, install Ollama and download a vision model. Enter its local tag in Providers. If Ollama is installed outside its usual paths, select its executable. Test active provider checks the local model.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>LM Studio: install it from its official website, load a vision model, and start the server in Developer. Keep the server on this device and enter its port in Providers (1234 by default). Test active provider lists loaded vision models. If server authentication is enabled, save your LM Studio API token.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>OpenAI and Claude: open the API keys page for your provider, create a developer key, save it in Providers, then test the connection. For Claude, choose a model with vision and structured output. The app stores credentials separately in your system credential store.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>API calls use your developer account and its billing settings. This version connects to OpenAI and Claude with API keys. Account sign-in for inference requires a provider-supported integration.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Review the content before approving an external request. With Hybrid, the request can include selected classical results. Review AI interpretations alongside the recorded observations.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The connection test checks the model without sending media. Remove API key clears the saved credential on this device. Use your provider&apos;s console to revoke a key.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -408,6 +616,10 @@
     </message>
     <message>
         <source>Choose a light, dark, or system theme in Settings. A window with less space shows a compact navigation bar. Use the button tooltips to identify the icons.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use the language menu in the top bar or save your selection in Settings. Built-in translations work offline.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -838,7 +1050,58 @@ Example: measured_pairs / (measured_pairs + missing_pairs)</source>
     </message>
 </context>
 <context>
+    <name>MotionMethod</name>
+    <message>
+        <source>Point tracking · Lucas–Kanade</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dense optical flow · Farnebäck</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>MotionPanel</name>
+    <message>
+        <source>Running</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Completed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Interrupted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reference frame</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Measured</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Insufficient texture</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Track lost</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>Run history for the current source</source>
         <translation type="unfinished"></translation>
@@ -1032,6 +1295,46 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Title</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reviewer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Objective</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Review conclusions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Classical observations and measurements</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Annotated evidence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Classical motion</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI interpretation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Motion run</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AI run</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Report evidence frames</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1084,7 +1387,99 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Format</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Document revision</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Destination</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export SHA-256</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Started (UTC)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Finished (UTC)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Issue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Provenance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saving draft…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draft revision {}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New draft</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draft could not be saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Report draft saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The export uses the full measurement table.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove an evidence frame before adding another.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Annotated frame saved to report evidence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove report evidence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Permanently remove this captured evidence frame?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select at least one section with recorded results or evidence.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export report</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The filename extension must match the selected format.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exported </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Preparing export…</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1095,7 +1490,7 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Ollama · This device</source>
+        <source>{} · This device</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1108,6 +1503,10 @@ Statistics in px/frame</source>
     </message>
     <message>
         <source>Estimated output maximum: {:.4f} USD. Images and input text are charged separately. Your API account data settings apply. Cancelling locally may still incur charges.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your API account billing and data settings apply.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1131,19 +1530,19 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>I authorize sending this selection to OpenAI for this run.</source>
+        <source>I authorize sending this selection to {} for this run.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>I authorize processing this selection with local Ollama.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Send to OpenAI</source>
+        <source>I authorize processing this selection locally with {}.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Analyze locally</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Send to {}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1186,6 +1585,10 @@ Statistics in px/frame</source>
     </message>
     <message>
         <source>●  Offline</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Interface language</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1261,11 +1664,19 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Light mode</source>
+        <source>Light theme</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Dark mode</source>
+        <source>Dark theme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>System language</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The language preference could not be saved.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1385,11 +1796,23 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Switch to light theme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch to dark theme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>●  External API</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Storage information unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This source is in the project trash. Restore it from the Media Library.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1445,7 +1868,15 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>No source selected in the project trash.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Import or select a source to view its details.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Moved to trash on {}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1542,6 +1973,50 @@ Statistics in px/frame</source>
     </message>
     <message>
         <source>Sample image study</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Duplicate source link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{} (copy)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name in the Media Library</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source link duplicated. The copy starts with an empty analysis history.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source path copied</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Permanently delete source record</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete “{}” and its measurements, analyses and saved report data from this project? The original media file and exported files stay on disk.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source record deleted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source restored</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source moved to project trash</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1674,6 +2149,38 @@ Statistics in px/frame</source>
     </message>
     <message>
         <source>&amp;Unit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Include distance tolerances</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Length tolerance in chosen unit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tolerance per marked point</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set the maximum length error and the radius around each marked point on this frame. The range assumes a shared plane.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tolerance range · {} to {} {}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Distance range unavailable. Calibrate this frame first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Distance range unavailable. Add tolerances when calibrating this frame.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Distance range unavailable. Review the recorded calibration tolerances.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1881,11 +2388,43 @@ Statistics in px/frame</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Open in workspace</source>
+        <source>Open source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source actions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Relink source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move to project trash</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete permanently</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy source path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Media Library view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Active sources</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Project trash</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1942,6 +2481,14 @@ Statistics in px/frame</source>
     </message>
     <message>
         <source>Appearance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save language</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2006,153 +2553,330 @@ Statistics in px/frame</source>
     </message>
 </context>
 <context>
-    <name>self.page</name>
+    <name>analysis</name>
     <message>
-        <source>This frame is already selected or the frame limit has been reached.</source>
+        <source>Select a valid video annotation and an interval of up to 20 seconds.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Frame {} added for AI review</source>
+        <source>Use a region at least 16 × 16 pixels and at most 1 megapixel.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Select an Ollama installation</source>
+        <source>The source contents differ from the imported video.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>OpenAI API key</source>
+        <source>Motion analysis requires frames between 24 × 24 pixels and 4.19 megapixels.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Save to your system credential store</source>
+        <source>The video contains no frames.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>OpenAI API key removed</source>
+        <source>The source changed during analysis.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Checking the active provider…</source>
+        <source>Enter a formula or remove the threshold condition.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Connection test cancelled</source>
+        <source>The starting frame is too far from a seekable position.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Connection test failed</source>
+        <source>Motion analysis requires a constant frame size.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Model available · {}</source>
+        <source>The annotated starting frame could not be decoded at its original timestamp.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Provider connection verified</source>
+        <source>The selected interval must contain at least two distinct video frames.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>domain</name>
+    <message>
+        <source>Measurement coordinates must be finite.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Testing provider connection…</source>
+        <source>The angle requires two nonzero arms.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>AI interpretation saved</source>
+        <source>Both segments must have nonzero length.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Waiting for AI interpretation…</source>
+        <source>Invalid measurement.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Export AI record</source>
+        <source>Choose distinct points that form a measurable shape.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Use the .json extension for an AI record.</source>
+        <source>Choose distinct polygon vertices.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The source for this AI record is unavailable.</source>
+        <source>The polygon edges must not cross.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Delete AI record</source>
+        <source>Use a positive reference length and mark a segment at least one pixel long.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Permanently delete this local AI record?</source>
+        <source>Enter at least one positive tolerance. The length tolerance must be smaller than the known length, and twice the point tolerance must be smaller than the reference segment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>library_transfer</name>
+    <message>
+        <source>This file contains unsupported database objects.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>AI record deleted</source>
+        <source>Choose a backup from a Visalyt Lab library.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No source selected</source>
+        <source>The backup failed its database integrity check.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Select a source to compose a report.</source>
+        <source>Choose a different file for the backup.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Saving draft…</source>
+        <source>Select a backup file instead of the open library.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Draft revision {}</source>
+        <source>Select a SQLite backup file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>New draft</source>
+        <source>The selected file is not a SQLite backup.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Draft could not be saved</source>
+        <source>This backup version is incompatible with Visalyt Lab.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Report draft saved</source>
+        <source>This backup has an incompatible Visalyt Lab schema.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The export uses the full measurement table.</source>
+        <source>Close any external database tools before restoring this library.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>media</name>
+    <message>
+        <source>The media exceeds the supported resolution limit (24 megapixels).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Remove an evidence frame before adding another.</source>
+        <source>Select a regular media file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Annotated frame saved to report evidence</source>
+        <source>The media must be nonempty and at most 20 GiB.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Remove report evidence</source>
+        <source>Copy the media to a local drive before importing it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Permanently remove this captured evidence frame?</source>
+        <source>Unsupported media. Choose a PNG, JPEG, MP4, MOV, AVI or MKV file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Select at least one section with recorded results or evidence.</source>
+        <source>The source changed while it was being read.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Export report</source>
+        <source>No video stream was found.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The filename extension must match the selected format.</source>
+        <source>The video frame is missing its presentation timestamp.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Exported </source>
+        <source>The video stream does not support timestamp seeking.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Preparing export…</source>
+        <source>Seek exceeded the decode limit. Try a nearby position.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The image could not be decoded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The video contains no decodable frames.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The source changed. Reopen the original file or relink it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>motion_formula</name>
+    <message>
+        <source>Add a reference before using it in a formula.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Addition and subtraction require matching units.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use formula inputs, finite numbers, parentheses and +, −, *, /.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a reference label between 1 and 80 characters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a supported reference unit.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a reference value between -1,000,000,000 and 1,000,000,000.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a supported threshold comparison.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a threshold between -1,000,000,000 and 1,000,000,000.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a formula or remove the threshold condition.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The formula unit changed. Update or remove the threshold condition.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This formula version is unsupported.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a complete arithmetic expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use a shorter formula.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>motion_profiles</name>
+    <message>
+        <source>Enter a profile name between 1 and 80 characters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a target label between 1 and 80 characters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a point or region as the profile target.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a method that supports the profile target.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a profile interval up to 20 seconds.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>report_model</name>
+    <message>
+        <source>Enter a report title up to 120 characters and a reviewer name up to 100.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The objective must be at most 2,000 characters and conclusions at most 4,000.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A selected evidence frame failed its integrity check.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>storage</name>
+    <message>
+        <source>This library requires a newer version of Visalyt Lab.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The project library contains invalid source references.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This source is in the project trash. Restore it from the Media Library.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The source is no longer available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The verified file does not match the recorded source.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The recorded source is no longer in this project.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This profile changed. Reopen the analysis dialog and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The annotated frame exceeds the evidence limits.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This source has reached the report evidence limit. Remove a frame first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a sampled frame from a completed point tracking run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a destination other than the original media file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The annotated frame could not be written as a PNG.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

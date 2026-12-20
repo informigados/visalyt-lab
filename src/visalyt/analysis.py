@@ -3,6 +3,7 @@ from statistics import mean, median, pstdev
 from threading import Event
 from typing import Callable
 
+from .localization import translate
 from .domain import Asset
 from .kinematics import track_kinematics
 from .media import MAX_SEEK_FRAMES, US, Cancelled, Video, fingerprint, inspect_header, local_source, source_state
@@ -32,7 +33,7 @@ def configuration(seed: dict, method: str, end_us: int) -> dict:
     start_us = seed["timestamp_us"]
     if (start_us is None or not 0 < end_us - start_us <= MAX_INTERVAL_US
             or method not in supported_methods(seed)):
-        raise ValueError("Select a valid video annotation and an interval of up to 20 seconds.")
+        raise ValueError(translate("analysis", "Select a valid video annotation and an interval of up to 20 seconds."))
     parameters = (FARNEBACK | {"min_gradient": MIN_GRADIENT} if method == "farneback"
                   else LK | {"max_return_error_px": LK_MAX_RETURN_ERROR,
                              "max_patch_error": LK_MAX_PATCH_ERROR,
@@ -47,7 +48,7 @@ def selected_region(points, kind, width, height, np, cv):
     right, bottom = min(width, ceil(max(xs)) + 1), min(height, ceil(max(ys)) + 1)
     w, h = right - x, bottom - y
     if min(w, h) < 16 or w * h > MAX_ROI_PIXELS:
-        raise ValueError("Use a region at least 16 × 16 pixels and at most 1 megapixel.")
+        raise ValueError(translate("analysis", "Use a region at least 16 × 16 pixels and at most 1 megapixel."))
     mask = np.ones((h, w), dtype=np.uint8)
     if kind == "area":
         mask.fill(0)
@@ -68,11 +69,11 @@ def calculate_motion(asset: Asset, method: str, params: dict, cancel: Event,
     with path.open("rb") as source:
         _, video_format = inspect_header(source.read(32))
     if not video_format or fingerprint(path, cancel, lambda percent: progress(percent // 5)) != asset.sha256:
-        raise ValueError("The source contents differ from the imported video.")
+        raise ValueError(translate("analysis", "The source contents differ from the imported video."))
     start, end = params["start_us"], params["end_us"]
     width, height = asset.width, asset.height
     if min(width, height) < 24 or width * height > MAX_FRAME_PIXELS:
-        raise ValueError("Motion analysis requires frames between 24 × 24 pixels and 4.19 megapixels.")
+        raise ValueError(translate("analysis", "Motion analysis requires frames between 24 × 24 pixels and 4.19 megapixels."))
     seed_kind, points = params["seed_kind"], params["seed_points"]
     roi = selected_region(points, seed_kind, width, height, np, cv) if seed_kind != "point" else None
     video = Video(path, video_format)
@@ -80,12 +81,12 @@ def calculate_motion(asset: Asset, method: str, params: dict, cancel: Event,
         # Establish the origin before seeking streams that omit stream.start_time.
         first = next(video.frames, None)
         if first is None:
-            raise ValueError("The video contains no frames.")
+            raise ValueError(translate("analysis", "The video contains no frames."))
         video.timestamp_us(first)
         video.seek_decode(start)
         result = analyze_frames(video, method, params, width, height, points, roi, cancel, progress, cv, np)
         if source_state(path) != current_state:
-            raise ValueError("The source changed during analysis.")
+            raise ValueError(translate("analysis", "The source changed during analysis."))
     finally:
         video.close()
     result["opencv_version"] = cv.__version__
@@ -101,7 +102,7 @@ def calculate_motion(asset: Asset, method: str, params: dict, cancel: Event,
             metric["condition"] = MotionCondition(**condition).evaluate(metric, truncated=result["truncated"])
         result["derived_metric"] = metric
     elif condition is not None:
-        raise ValueError("Enter a formula or remove the threshold condition.")
+        raise ValueError(translate("analysis", "Enter a formula or remove the threshold condition."))
     progress(100)
     return result
 
@@ -119,7 +120,7 @@ def analyze_frames(video, method, params, width, height, points, roi, cancel, pr
         timestamp = video.timestamp_us(frame)
         if timestamp < start:
             if index >= MAX_SEEK_FRAMES:
-                raise ValueError("The starting frame is too far from a seekable position.")
+                raise ValueError(translate("analysis", "The starting frame is too far from a seekable position."))
             continue
         if timestamp > end:
             break
@@ -127,11 +128,11 @@ def analyze_frames(video, method, params, width, height, points, roi, cancel, pr
             truncated = True
             break
         if (frame.width, frame.height) != (width, height):
-            raise ValueError("Motion analysis requires a constant frame size.")
+            raise ValueError(translate("analysis", "Motion analysis requires a constant frame size."))
         if previous_time is not None and timestamp <= previous_time:
             continue
         if previous is None and timestamp != start:
-            raise ValueError("The annotated starting frame could not be decoded at its original timestamp.")
+            raise ValueError(translate("analysis", "The annotated starting frame could not be decoded at its original timestamp."))
         gray = frame.to_ndarray(format="gray")
         sample = {"timestamp_us": timestamp, "previous_us": previous_time, "value": None,
                   "px_per_second": None, "status": "reference" if previous is None else "unavailable"}
@@ -154,7 +155,7 @@ def analyze_frames(video, method, params, width, height, points, roi, cancel, pr
         previous, previous_time = gray, timestamp
         progress(20 + min(79, (timestamp - start) * 80 // (end - start)))
     if len(samples) < 2:
-        raise ValueError("The selected interval must contain at least two distinct video frames.")
+        raise ValueError(translate("analysis", "The selected interval must contain at least two distinct video frames."))
     values = [sample["value"] for sample in samples if sample["value"] is not None]
     stats = {"count": len(values), "missing": len(samples) - 1 - len(values),
              "mean": mean(values) if values else None, "median": median(values) if values else None,

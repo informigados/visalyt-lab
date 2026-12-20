@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QBuffer, QIODevice, QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
+from .localization import translate
 from .media import Cancelled
 from .report_model import (Draft, MAX_EVIDENCE, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_EDGE,
                            build_report, select_completed)
@@ -98,8 +99,8 @@ class ReportWorkflow:
 
     def load(self):
         if self.asset is None:
-            self.page.version.setText(self.page.tr("No source selected"))
-            self.page.preview.setPlainText(self.page.tr("Select a source to compose a report."))
+            self.page.version.setText(translate("ReportsPage", "No source selected"))
+            self.page.preview.setPlainText(translate("ReportsPage", "Select a source to compose a report."))
             self.page.set_editor(Draft(""), [], [], [])
             self.sync(self.window.task is None)
             return
@@ -119,12 +120,12 @@ class ReportWorkflow:
     def edited(self):
         if self.asset:
             self.dirty = True
-            self.page.version.setText(self.page.tr("Saving draft…"))
+            self.page.version.setText(translate("ReportsPage", "Saving draft…"))
             self.autosave.start(400)
 
     def update_revision(self):
-        self.page.version.setText(self.page.tr("Draft revision {}").format(self.revision)
-                                  if self.revision else self.page.tr("New draft"))
+        self.page.version.setText(translate("ReportsPage", "Draft revision {}").format(self.revision)
+                                  if self.revision else translate("ReportsPage", "New draft"))
 
     def save(self, quiet=False):
         if not self.asset:
@@ -133,7 +134,7 @@ class ReportWorkflow:
         try:
             self.revision = self.store.save_report_draft(self.asset.id, self.page.draft().content())
         except (OSError, ValueError, sqlite3.Error) as error:
-            self.page.version.setText(self.page.tr("Draft could not be saved"))
+            self.page.version.setText(translate("ReportsPage", "Draft could not be saved"))
             if not quiet:
                 self.window.error(error)
             return False
@@ -141,7 +142,7 @@ class ReportWorkflow:
         self.update_revision()
         self.refresh_preview()
         if not quiet:
-            self.window.message(self.page.tr("Report draft saved"))
+            self.window.message(translate("ReportsPage", "Report draft saved"))
         return True
 
     def document(self, draft=None, generated_at=None, with_images=False, preview=False):
@@ -159,7 +160,7 @@ class ReportWorkflow:
         try:
             preview = self.document(preview=True).preview()
             if len(self.measurements) > 50 and "measurements" in self.page.draft().sections:
-                preview += "\n\n" + self.page.tr("The export uses the full measurement table.")
+                preview += "\n\n" + translate("ReportsPage", "The export uses the full measurement table.")
             self.page.preview.setPlainText(preview)
         except ValueError as error:
             self.page.preview.setPlainText(str(error))
@@ -180,7 +181,7 @@ class ReportWorkflow:
         if not self.asset or asset is None or self.asset.id != asset.id or not preview or self.window.task is not None:
             return
         if len(self.evidence) >= MAX_EVIDENCE:
-            self.window.message(self.page.tr("Remove an evidence frame before adding another."))
+            self.window.message(translate("ReportsPage", "Remove an evidence frame before adding another."))
             return
         self.window.pause()
         canvas = self.window.canvas
@@ -200,15 +201,15 @@ class ReportWorkflow:
             self.evidence = self.store.report_evidence(asset.id)
             self.page.set_editor(draft, self.runs, self.ai_runs, self.evidence)
             self.save(quiet=True)
-            self.window.message(self.page.tr("Annotated frame saved to report evidence"))
+            self.window.message(translate("ReportsPage", "Annotated frame saved to report evidence"))
 
         self.window.run_task(lambda *_: encode_evidence(snapshot), saved)
 
     def remove_evidence(self, evidence_id):
         if not self.asset or self.window.task is not None:
             return
-        replied = QMessageBox.question(self.window, self.page.tr("Remove report evidence"),
-                                      self.page.tr("Permanently remove this captured evidence frame?"),
+        replied = QMessageBox.question(self.window, translate("ReportsPage", "Remove report evidence"),
+                                      translate("ReportsPage", "Permanently remove this captured evidence frame?"),
                                       defaultButton=QMessageBox.StandardButton.No)
         if replied != QMessageBox.StandardButton.Yes:
             return
@@ -233,15 +234,15 @@ class ReportWorkflow:
                     or ("evidence" in included and set(draft.evidence_ids).intersection(row["id"] for row in self.evidence))
                     or ("motion" in included and select_completed(self.runs, draft.motion_id))
                     or ("ai" in included and select_completed(self.ai_runs, draft.ai_id))):
-                raise ValueError(self.page.tr("Select at least one section with recorded results or evidence."))
+                raise ValueError(translate("ReportsPage", "Select at least one section with recorded results or evidence."))
             name = ("visual-analysis-report." + kind)
             filter_text = "PDF (*.pdf)" if kind == "pdf" else "Word (*.docx)"
-            filename, _ = QFileDialog.getSaveFileName(self.window, self.page.tr("Export report"), name, filter_text)
+            filename, _ = QFileDialog.getSaveFileName(self.window, translate("ReportsPage", "Export report"), name, filter_text)
             if not filename:
                 return
             target = self.window.check_destination(Path(filename))
             if target.suffix.casefold() != f".{kind}":
-                raise ValueError(self.page.tr("The filename extension must match the selected format."))
+                raise ValueError(translate("ReportsPage", "The filename extension must match the selected format."))
             if not self.save():
                 return
             report = self.document(draft=draft, with_images=True)
@@ -282,6 +283,6 @@ class ReportWorkflow:
             if not self.window.closing:
                 self.refresh_audit(identifier)
 
-        self.window.run_task(write, lambda _: self.window.message(self.page.tr("Exported ") + target.name),
-                             self.page.tr("Preparing export…"), finish, indeterminate=True, commit_on_result=True,
+        self.window.run_task(write, lambda _: self.window.message(translate("ReportsPage", "Exported ") + target.name),
+                             translate("ReportsPage", "Preparing export…"), finish, indeterminate=True, commit_on_result=True,
                              task_icon="report")

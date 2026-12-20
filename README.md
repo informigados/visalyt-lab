@@ -16,11 +16,11 @@ Measure and compare images and video in a desktop workspace. Visalyt Lab combine
 
 ## 🖥️ Install on Windows
 
-1. Open the [1.2.0 release](https://github.com/informigados/visalyt-lab/releases/tag/v1.2.0) and download `VisalytLab-Setup-1.2.0-x64.exe` and its `.sha256` file.
+1. Open the [1.3.0 release](https://github.com/informigados/visalyt-lab/releases/tag/v1.3.0) and download `VisalytLab-Setup-1.3.0-x64.exe` and its `.sha256` file.
 2. Compare the installer hash with the value in the checksum file.
 
    ~~~powershell
-   Get-FileHash .\VisalytLab-Setup-1.2.0-x64.exe -Algorithm SHA256
+   Get-FileHash .\VisalytLab-Setup-1.3.0-x64.exe -Algorithm SHA256
    ~~~
 
 3. Run the installer and keep **Create a desktop shortcut** selected if you want a desktop icon. Open **Visalyt Lab** from the desktop or Start menu. The window has standard Windows controls to minimize, maximize, restore, and close. Its icon appears on the taskbar while the app is open.
@@ -50,13 +50,23 @@ Motion values describe movement in the image plane. Physical distance measuremen
 
 Open **Help** from the sidebar or press **F1** for workflow guidance. In **Settings → Task feedback**, preview the cues for start, progress, completion, and failure. Sounds are opt-in. The progress cue plays once at a measured milestone during a longer task. Animation and sounds can be controlled separately.
 
+### Language, appearance, and source management
+
+Select English, Brazilian Portuguese, European Portuguese, or Spanish from the toolbar language menu or save a preference in **Settings**. The Windows installer offers the same languages. Automatic selection uses the system language when supported and falls back to English. The sun and moon switch between light and dark. **Settings** also offers a system theme.
+
+Use **Source actions** in **Media Library** to rename, duplicate, relink, or copy the path of a source. A duplicate links to the same file and starts with independent analysis records. **Project trash** keeps records available for restoration. Permanent deletion removes the record and its associated analysis data from the project while keeping original files and exported documents on disk.
+
+Enable **Include distance tolerances** when calibrating a frame to record the maximum error of the known length and the allowed radius around each marked point. Select a distance in **Results** to see its range. Reports, CSV and JSON carry the range or its unavailable status. The calculation assumes a shared image plane and excludes perspective error.
+
 ## 🔒 Where your data stays
 
 The desktop app stores project records in your local user profile and links to the original media. **Settings → Back up library** saves the project library. Keep your source files separately. The Windows uninstaller preserves project data.
 
-**Classic** runs offline. Optional AI adapters are available for a compatible local Ollama setup and for OpenAI. To use OpenAI, supply your own key and approve the selected content before sending it. The app stores the key in Windows Credential Manager. **Hybrid** can include selected classical results in the request. AI interpretations are recorded separately for review. The offline workflow was validated for this release. Live-provider verification remains pending.
+**Classic** runs offline. **Local AI** supports Ollama and LM Studio. **Cloud AI** supports OpenAI and Claude with developer API keys. **Hybrid** can include selected classical results in the request. Review and approve the selected content before sending it to a cloud provider. The system credential store keeps credentials separate for each provider. AI interpretations are recorded separately for review.
 
 The macOS and Linux source builds use Keychain or Secret Service respectively when available. Classic analysis does not require a credential store.
+
+Select a provider in **AI & Models**, then use **Providers** to configure and test the connection. Local providers include a link to the official installation page. **Help** documents setup, supported credentials and consent. Provider contracts were tested with simulated requests. Live-model and account verification remains pending.
 
 ## 🔧 Run from source
 

@@ -1,5 +1,6 @@
 from dataclasses import asdict, dataclass
 
+from .localization import translate
 from .analysis import MAX_INTERVAL_US, supported_methods
 from .motion_formula import MotionCondition, MotionReference, motion_formula
 
@@ -19,15 +20,15 @@ class MotionProfile:
 
     def __post_init__(self):
         if not 1 <= len(self.name) <= 80 or not self.name.strip():
-            raise ValueError("Enter a profile name between 1 and 80 characters.")
+            raise ValueError(translate("motion_profiles", "Enter a profile name between 1 and 80 characters."))
         if not 1 <= len(self.target) <= 80 or not self.target.strip():
-            raise ValueError("Enter a target label between 1 and 80 characters.")
+            raise ValueError(translate("motion_profiles", "Enter a target label between 1 and 80 characters."))
         if self.seed_kind not in {"point", "region"}:
-            raise ValueError("Choose a point or region as the profile target.")
+            raise ValueError(translate("motion_profiles", "Choose a point or region as the profile target."))
         if self.method not in supported_methods({"kind": self.seed_kind}):
-            raise ValueError("Choose a method that supports the profile target.")
+            raise ValueError(translate("motion_profiles", "Choose a method that supports the profile target."))
         if not 0 < self.interval_us <= MAX_INTERVAL_US:
-            raise ValueError("Choose a profile interval up to 20 seconds.")
+            raise ValueError(translate("motion_profiles", "Choose a profile interval up to 20 seconds."))
         formula = motion_formula(self.formula, reference=self.reference) if self.formula else None
         if self.condition is not None:
             self.condition.validate_unit(formula.unit if formula else None)

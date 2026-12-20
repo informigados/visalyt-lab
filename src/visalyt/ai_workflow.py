@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox
 
-from .ai_contract import AIError, MAX_FRAMES, Mode, encode_frame, prepare_request
+from .localization import translate
+from .ai_contract import AIError, MAX_FRAMES, Mode, PROVIDER_NAMES, encode_frame, prepare_request
 from .ai_providers import SystemCredentialVault, run_provider, validate_ollama_executable
 from .ai_ui import AIPage, ReviewDialog
 
@@ -18,6 +19,7 @@ class AIWorkflow:
         self.window = window
         self.store = window.store
         self.vault = SystemCredentialVault()
+        self.credential_provider = None
         self.provider_factory = None
         self.frames = []
         self.next_frame_id = 1
@@ -34,7 +36,7 @@ class AIWorkflow:
         self.page.remove_credential_requested.connect(self.remove_credential)
         self.page.export_requested.connect(self.export_record)
         self.page.delete_run_requested.connect(self.delete_record)
-        self.page.configuration_changed.connect(window.update_controls)
+        self.page.configuration_changed.connect(self.configuration_changed)
 
     def sync(self, ready: bool, available: bool) -> bool:
         if self.page.ready != ready or self.page.capture_available != available:
@@ -44,12 +46,25 @@ class AIWorkflow:
         return self.page.capture.isEnabled()
 
     def enter_page(self):
+        self.refresh_credential()
+        self.set_project(self.window.project_id)
+
+    def configuration_changed(self):
+        if self.page.active_config().selected_provider != self.credential_provider:
+            self.refresh_credential()
+        self.window.update_controls()
+
+    def refresh_credential(self):
+        provider = self.page.active_config().selected_provider
+        self.credential_provider = provider
+        if provider not in SystemCredentialVault.services:
+            self.page.set_credential(False)
+            return
         try:
-            self.page.set_credential(bool(self.vault.read()))
+            self.page.set_credential(bool(self.vault.read(provider)))
         except AIError as error:
             self.page.set_credential(False)
             self.page.credential_status.setText(str(error))
-        self.set_project(self.window.project_id)
 
     def set_project(self, project_id):
         if project_id != self.project_id:
@@ -58,7 +73,7 @@ class AIWorkflow:
 
     def refresh_source(self):
         asset = self.window.asset
-        self.page.set_frames(self.frames, asset.path.name if asset else "")
+        self.page.set_frames(self.frames, asset.display_name if asset else "")
 
     def clear_frames(self):
         self.frames = []
@@ -77,7 +92,7 @@ class AIWorkflow:
             return
         preview = self.window.preview
         if len(self.frames) >= MAX_FRAMES or any(frame.timestamp_us == preview.timestamp_us for frame in self.frames):
-            self.window.message(self.page.tr("This frame is already selected or the frame limit has been reached."))
+            self.window.message(translate("AIPage", "This frame is already selected or the frame limit has been reached."))
             return
         self.window.pause()
         identifier = f"F{self.next_frame_id}"
@@ -87,12 +102,12 @@ class AIWorkflow:
             self.next_frame_id += 1
             self.refresh_source()
             self.window.update_controls()
-            self.window.message(self.page.tr("Frame {} added for AI review").format(frame.id))
+            self.window.message(translate("AIPage", "Frame {} added for AI review").format(frame.id))
 
         self.window.run_task(lambda *_: encode_frame(preview.image, identifier, preview.timestamp_us), added)
 
     def choose_executable(self):
-        filename, _ = QFileDialog.getOpenFileName(self.window, self.page.tr("Select an Ollama installation"),
+        filename, _ = QFileDialog.getOpenFileName(self.window, translate("AIPage", "Select an Ollama installation"),
                                                  filter="Ollama (ollama.exe ollama)")
         if filename:
             try:
@@ -101,22 +116,28 @@ class AIWorkflow:
                 self.window.error(error)
 
     def save_credential(self):
-        key, accepted = QInputDialog.getText(self.window, self.page.tr("OpenAI API key"),
-                                             self.page.tr("Save to your system credential store"),
+        provider = self.page.active_config().selected_provider
+        if provider not in SystemCredentialVault.services:
+            return
+        key, accepted = QInputDialog.getText(self.window, self.page.credential.text(),
+                                             translate("AIPage", "Save to your system credential store"),
                                              QLineEdit.EchoMode.Password)
         if accepted:
             try:
-                self.vault.save(key)
+                self.vault.save(key, provider)
                 self.page.set_credential(True)
                 self.page.connection_status.clear()
             except AIError as error:
                 self.window.error(error)
 
     def remove_credential(self):
+        provider = self.page.active_config().selected_provider
+        if provider not in SystemCredentialVault.services:
+            return
         try:
-            self.vault.remove()
+            self.vault.remove(provider)
             self.page.set_credential(False)
-            self.window.message(self.page.tr("OpenAI API key removed"))
+            self.window.message(translate("AIPage", "Saved credential removed for {}").format(PROVIDER_NAMES[provider]))
         except AIError as error:
             self.window.error(error)
 
@@ -125,26 +146,29 @@ class AIWorkflow:
             return
         config = self.page.active_config()
         try:
-            config.model()
+            if config.provider_id != "lmstudio":
+                config.model()
         except AIError as error:
             self.window.error(error)
             return
-        self.window.set_external_status(config.provider_id == "openai")
-        self.page.connection_status.setText(self.page.tr("Checking the active provider…"))
+        self.window.set_external_status(config.external)
+        self.page.connection_status.setText(translate("AIPage", "Checking the active provider…"))
 
         def settled(_, error, cancelled):
             self.window.set_external_status(False)
             if error is not None or cancelled:
                 self.page.connection_status.setText(
-                    self.page.tr("Connection test cancelled") if cancelled else self.page.tr("Connection test failed"))
+                    translate("AIPage", "Connection test cancelled") if cancelled else translate("AIPage", "Connection test failed"))
 
         def success(info):
-            self.page.connection_status.setText(self.page.tr("Model available · {}").format(info["model"]))
-            self.window.message(self.page.tr("Provider connection verified"))
+            if config.provider_id == "lmstudio":
+                self.page.set_lmstudio_models(info["models"], info["model"])
+            self.page.connection_status.setText(translate("AIPage", "Model available · {}").format(info["model"]))
+            self.window.message(translate("AIPage", "Provider connection verified"))
 
         self.window.run_task(
             lambda cancel, _: run_provider(config, self.vault, cancel, provider_factory=self.provider_factory),
-            success, self.page.tr("Testing provider connection…"), settled, indeterminate=True, task_icon="ai",
+            success, translate("AIPage", "Testing provider connection…"), settled, indeterminate=True, task_icon="ai",
         )
 
     def review(self):
@@ -169,7 +193,7 @@ class AIWorkflow:
         run_id = self.store.begin_ai_run(request)
         self.page.set_records(self.store.ai_runs(self.project_id), run_id)
         self.page.tabs.setCurrentIndex(2)
-        self.window.set_external_status(request.config.provider_id == "openai")
+        self.window.set_external_status(request.config.external)
 
         def finished(result, error, cancelled):
             self.window.set_external_status(False)
@@ -185,26 +209,26 @@ class AIWorkflow:
 
         self.window.run_task(
             lambda cancel, _: run_provider(request.config, self.vault, cancel, request, self.provider_factory),
-            lambda _: self.window.message(self.page.tr("AI interpretation saved")),
-            self.page.tr("Waiting for AI interpretation…"), finished, indeterminate=True, task_icon="ai",
+            lambda _: self.window.message(translate("AIPage", "AI interpretation saved")),
+            translate("AIPage", "Waiting for AI interpretation…"), finished, indeterminate=True, task_icon="ai",
         )
 
     def export_record(self):
         record = self.page.current_record()
         if not record:
             return
-        filename, _ = QFileDialog.getSaveFileName(self.window, self.page.tr("Export AI record"),
+        filename, _ = QFileDialog.getSaveFileName(self.window, translate("AIPage", "Export AI record"),
                                                   "ai-interpretation.json", "JSON (*.json)")
         if not filename:
             return
         try:
             target = self.window.check_destination(Path(filename))
             if target.suffix.casefold() != ".json":
-                raise ValueError(self.page.tr("Use the .json extension for an AI record."))
+                raise ValueError(translate("AIPage", "Use the .json extension for an AI record."))
             data = {"schema_version": 1, "record_type": "ai_interpretation_audit", "run": record}
             asset = self.window.reports.assets.get(record["asset_id"])
             if asset is None:
-                raise ValueError(self.page.tr("The source for this AI record is unavailable."))
+                raise ValueError(translate("AIPage", "The source for this AI record is unavailable."))
             provenance = {"ai_run_id": record["id"], "provider": record["provider"], "model": record["requested_model"]}
             self.window.reports.publish(asset, target, "ai.json", provenance,
                                         lambda _: json.dumps(data, ensure_ascii=False, allow_nan=False,
@@ -217,13 +241,13 @@ class AIWorkflow:
         if not record or not self.project_id:
             return
         confirm = QMessageBox.question(
-            self.window, self.page.tr("Delete AI record"), self.page.tr("Permanently delete this local AI record?"),
+            self.window, translate("AIPage", "Delete AI record"), translate("AIPage", "Permanently delete this local AI record?"),
             defaultButton=QMessageBox.StandardButton.No,
         )
         if confirm == QMessageBox.StandardButton.Yes:
             try:
                 self.store.remove_ai_run(self.project_id, record["id"])
                 self.page.set_records(self.store.ai_runs(self.project_id))
-                self.window.message(self.page.tr("AI record deleted"))
+                self.window.message(translate("AIPage", "AI record deleted"))
             except sqlite3.Error as error:
                 self.window.error(error)

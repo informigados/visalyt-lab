@@ -6,6 +6,8 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
                                QPushButton, QSplitter, QVBoxLayout, QWidget)
 
+from .theme import action_icon
+
 from .analysis import MAX_FRAME_PIXELS
 from .domain import Asset
 from .media import MediaReader, Preview, US
@@ -130,15 +132,16 @@ class ComparePage(QWidget):
         self.left.timestamp.valueChanged.connect(self.changed)
         self.right.timestamp.valueChanged.connect(self.changed)
         actions = QHBoxLayout()
-        self.load = QPushButton(self.tr("Load frames"))
+        self.load = action_icon(QPushButton(self.tr("Load frames")), "compare")
         self.load.setProperty("role", "primary")
         self.load.clicked.connect(self.load_requested)
-        self.sync = QPushButton(self.tr("Match right time"))
+        self.sync = action_icon(QPushButton(self.tr("Match right time")), "history")
         self.sync.clicked.connect(lambda: self.right.timestamp.setValue(self.left.timestamp.value()))
         self.mode = QComboBox()
         self.mode.setAccessibleName(self.tr("Comparison display"))
-        for key, name in (("side", "Side by side"), ("overlay", "Overlay · 50%"), ("diff", "Pixel difference")):
-            self.mode.addItem(self.tr(name), key)
+        for key, text in (("side", self.tr("Side by side")), ("overlay", self.tr("Overlay · 50%")),
+                          ("diff", self.tr("Pixel difference"))):
+            self.mode.addItem(text, key)
         self.mode.currentIndexChanged.connect(self.change_mode)
         for item in (self.load, self.sync, self.mode):
             actions.addWidget(item)
@@ -165,7 +168,7 @@ class ComparePage(QWidget):
             selected = pane.asset.currentData()
             pane.asset.clear()
             for asset in assets:
-                pane.asset.addItem(asset.path.name, asset)
+                pane.asset.addItem(asset.display_name, asset)
                 pane.asset.setItemData(pane.asset.count() - 1, str(asset.path), Qt.ItemDataRole.ToolTipRole)
             match = next((i for i, item in enumerate(assets) if selected and item.id == selected.id), -1)
             if assets:

@@ -5,6 +5,8 @@ from dataclasses import asdict, dataclass
 from math import isfinite
 from statistics import mean
 
+from .localization import translate
+
 MAX_EXPRESSION_LENGTH = 160
 FORMULA_VERSION = 1
 _SCALAR = (0, 0, 0)
@@ -48,7 +50,7 @@ def _dimensions(node, names, units):
         return _SCALAR
     if isinstance(node, ast.Name):
         if node.id == "reference" and node.id not in units:
-            raise ValueError("Add a reference before using it in a formula.")
+            raise ValueError(translate("motion_formula", "Add a reference before using it in a formula."))
         if node.id not in units:
             raise ValueError(f"Unknown formula input: {node.id}")
         names.add(node.id)
@@ -59,11 +61,11 @@ def _dimensions(node, names, units):
         left, right = _dimensions(node.left, names, units), _dimensions(node.right, names, units)
         if isinstance(node.op, (ast.Add, ast.Sub)):
             if left != right:
-                raise ValueError("Addition and subtraction require matching units.")
+                raise ValueError(translate("motion_formula", "Addition and subtraction require matching units."))
             return left
         operation = operator.add if isinstance(node.op, ast.Mult) else operator.sub
         return tuple(map(operation, left, right))
-    raise ValueError("Use formula inputs, finite numbers, parentheses and +, −, *, /.")
+    raise ValueError(translate("motion_formula", "Use formula inputs, finite numbers, parentheses and +, −, *, /."))
 
 
 def _calculate(node, values):
@@ -87,11 +89,11 @@ class MotionReference:
 
     def __post_init__(self):
         if not isinstance(self.label, str) or not 1 <= len(self.label.strip()) <= 80:
-            raise ValueError("Enter a reference label between 1 and 80 characters.")
+            raise ValueError(translate("motion_formula", "Enter a reference label between 1 and 80 characters."))
         if self.unit not in REFERENCE_UNITS:
-            raise ValueError("Choose a supported reference unit.")
+            raise ValueError(translate("motion_formula", "Choose a supported reference unit."))
         if type(self.value) not in (int, float) or not -REFERENCE_MAX_VALUE <= self.value <= REFERENCE_MAX_VALUE:
-            raise ValueError("Enter a reference value between -1,000,000,000 and 1,000,000,000.")
+            raise ValueError(translate("motion_formula", "Enter a reference value between -1,000,000,000 and 1,000,000,000."))
 
     def snapshot(self):
         return asdict(self)
@@ -105,15 +107,15 @@ class MotionCondition:
 
     def __post_init__(self):
         if self.comparator not in CONDITION_OPERATORS:
-            raise ValueError("Choose a supported threshold comparison.")
+            raise ValueError(translate("motion_formula", "Choose a supported threshold comparison."))
         if type(self.threshold) not in (int, float) or not -REFERENCE_MAX_VALUE <= self.threshold <= REFERENCE_MAX_VALUE:
-            raise ValueError("Enter a threshold between -1,000,000,000 and 1,000,000,000.")
+            raise ValueError(translate("motion_formula", "Enter a threshold between -1,000,000,000 and 1,000,000,000."))
 
     def validate_unit(self, unit: str | None):
         if unit is None:
-            raise ValueError("Enter a formula or remove the threshold condition.")
+            raise ValueError(translate("motion_formula", "Enter a formula or remove the threshold condition."))
         if unit != self.unit:
-            raise ValueError("The formula unit changed. Update or remove the threshold condition.")
+            raise ValueError(translate("motion_formula", "The formula unit changed. Update or remove the threshold condition."))
 
     def snapshot(self):
         return asdict(self)
@@ -183,16 +185,16 @@ class MotionFormula:
 
 def motion_formula(expression: str, version=FORMULA_VERSION, *, reference: MotionReference | None = None) -> MotionFormula:
     if version != FORMULA_VERSION:
-        raise ValueError("This formula version is unsupported.")
+        raise ValueError(translate("motion_formula", "This formula version is unsupported."))
     expression = expression.strip().replace("−", "-")
     if not 1 <= len(expression) <= MAX_EXPRESSION_LENGTH or not _INPUT_CHARACTERS.fullmatch(expression):
-        raise ValueError("Use formula inputs, finite numbers, parentheses and +, −, *, /.")
+        raise ValueError(translate("motion_formula", "Use formula inputs, finite numbers, parentheses and +, −, *, /."))
     try:
         tree = ast.parse(expression, mode="eval")
     except SyntaxError as error:
-        raise ValueError("Enter a complete arithmetic expression.") from error
+        raise ValueError(translate("motion_formula", "Enter a complete arithmetic expression.")) from error
     if sum(1 for _ in ast.walk(tree)) > 64:
-        raise ValueError("Use a shorter formula.")
+        raise ValueError(translate("motion_formula", "Use a shorter formula."))
     units = _INPUT_UNITS if reference is None else _INPUT_UNITS | {"reference": REFERENCE_UNITS[reference.unit]}
     names = set()
     dimensions = _dimensions(tree.body, names, units)

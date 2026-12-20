@@ -5,6 +5,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QHBoxLayout, Q
                                QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea,
                                QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
+from .theme import action_icon
+
 from .report_model import Draft, MAX_EVIDENCE, MOTION_NAMES, timestamp
 
 
@@ -35,10 +37,10 @@ class ReportsPage(QWidget):
         layout.setContentsMargins(16, 16, 16, 16)
         header = QHBoxLayout()
         header.addWidget(caption(self.tr("Reports"), "title"), 1)
-        self.save = QPushButton(self.tr("Save draft"))
-        self.pdf = QPushButton(self.tr("Export PDF"))
+        self.save = action_icon(QPushButton(self.tr("Save draft")), "save")
+        self.pdf = action_icon(QPushButton(self.tr("Export PDF")), "download")
         self.pdf.setProperty("role", "primary")
-        self.word = QPushButton(self.tr("Export Word"))
+        self.word = action_icon(QPushButton(self.tr("Export Word")), "download")
         for item in (self.save, self.word, self.pdf):
             header.addWidget(item)
         self.save.clicked.connect(self.save_requested)
@@ -79,27 +81,27 @@ class ReportsPage(QWidget):
         self.objective.setFixedHeight(68)
         self.conclusions = QPlainTextEdit()
         self.conclusions.setFixedHeight(83)
-        for field, label in ((self.title, "Title"), (self.reviewer, "Reviewer"), (self.objective, "Objective"),
-                             (self.conclusions, "Review conclusions")):
-            editor.addRow(self.tr(label), field)
-            field.setAccessibleName(self.tr(label))
+        for field, label in ((self.title, self.tr("Title")), (self.reviewer, self.tr("Reviewer")),
+                             (self.objective, self.tr("Objective")), (self.conclusions, self.tr("Review conclusions"))):
+            editor.addRow(label, field)
+            field.setAccessibleName(label)
             field.textChanged.connect(self.on_edit)
         self.section_checks = {}
-        for key, label in (("measurements", "Classical observations and measurements"),
-                           ("evidence", "Annotated evidence"), ("motion", "Classical motion"),
-                           ("ai", "AI interpretation")):
-            toggle = QCheckBox(self.tr(label))
+        for key, label in (("measurements", self.tr("Classical observations and measurements")),
+                           ("evidence", self.tr("Annotated evidence")), ("motion", self.tr("Classical motion")),
+                           ("ai", self.tr("AI interpretation"))):
+            toggle = QCheckBox(label)
             toggle.toggled.connect(self.on_edit)
             self.section_checks[key] = toggle
             editor.addRow(toggle)
         self.motion = QComboBox()
         self.ai = QComboBox()
-        for field, label in ((self.motion, "Motion run"), (self.ai, "AI run")):
-            field.setAccessibleName(self.tr(label))
+        for field, label in ((self.motion, self.tr("Motion run")), (self.ai, self.tr("AI run"))):
+            field.setAccessibleName(label)
             field.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             field.setMinimumContentsLength(11)
             field.currentIndexChanged.connect(self.on_edit)
-            editor.addRow(self.tr(label), field)
+            editor.addRow(label, field)
         self.evidence = QListWidget()
         self.evidence.setAccessibleName(self.tr("Report evidence frames"))
         self.evidence.setFixedHeight(80)
@@ -109,9 +111,9 @@ class ReportsPage(QWidget):
         evidence_actions = QWidget()
         actions = QHBoxLayout(evidence_actions)
         actions.setContentsMargins(0, 0, 0, 0)
-        self.capture = QPushButton(self.tr("Capture workspace frame"))
+        self.capture = action_icon(QPushButton(self.tr("Capture workspace frame")), "workspace")
         self.capture.clicked.connect(self.capture_requested)
-        self.remove = QPushButton(self.tr("Remove selected"))
+        self.remove = action_icon(QPushButton(self.tr("Remove selected")), "trash")
         self.remove.clicked.connect(self.remove_evidence)
         actions.addWidget(self.capture)
         actions.addWidget(self.remove)
@@ -157,7 +159,7 @@ class ReportsPage(QWidget):
         with QSignalBlocker(self.source):
             self.source.clear()
             for asset in assets:
-                self.source.addItem(asset.path.name, asset.id)
+                self.source.addItem(asset.display_name, asset.id)
             target = self.source.findData(selected)
             self.source.setCurrentIndex(max(target, 0) if assets else -1)
         return self.source.currentData()
@@ -246,9 +248,10 @@ class ReportsPage(QWidget):
         if not record:
             self.audit_detail.setPlainText(self.tr("No exports have been recorded for this project."))
             return
-        labels = (("Source", "source"), ("Format", "format"), ("Status", "outcome"),
-                  ("Document revision", "revision"), ("Destination", "destination"), ("Export SHA-256", "sha256"),
-                  ("Started (UTC)", "started_at"), ("Finished (UTC)", "finished_at"), ("Issue", "error_code"))
-        lines = [f"{self.tr(label)}\n{record[key]}" for label, key in labels if record[key] is not None]
+        labels = ((self.tr("Source"), "source"), (self.tr("Format"), "format"), (self.tr("Status"), "outcome"),
+                  (self.tr("Document revision"), "revision"), (self.tr("Destination"), "destination"),
+                  (self.tr("Export SHA-256"), "sha256"), (self.tr("Started (UTC)"), "started_at"),
+                  (self.tr("Finished (UTC)"), "finished_at"), (self.tr("Issue"), "error_code"))
+        lines = [f"{label}\n{record[key]}" for label, key in labels if record[key] is not None]
         lines.append(self.tr("Provenance") + "\n" + json.dumps(record["manifest"], ensure_ascii=False, indent=2))
         self.audit_detail.setPlainText("\n\n".join(lines))
